@@ -813,10 +813,8 @@ namespace WolfArena.Net.Protocol.Tests.Relay
                 r.Clock.UnixTime += 7.5;
                 FailAndWait(r);
                 WaitForTheWorker(r);
-                long bytes = GC.GetAllocatedBytesForCurrentThread();      // (Unity's Mono counts none: dotnet's run does)
-                for (int i = 0; i < 100; i++)
-                    r.C.Process(0.0);
-                Assert.That(GC.GetAllocatedBytesForCurrentThread() - bytes, Is.EqualTo(0), "the wait's frames allocate nothing");
+                if (Allocations.Counts)                 // (this test runs on a phone too: no runtime of Unity's counts)
+                    Allocations.AssertNone("100 of the wait's frames", () => r.C.Process(0.0), 100, warm: false);
                 Assert.That(r.Net.Made.Count, Is.EqualTo(n - 1), "the wait is not over");
                 r.FramesUntil(() => r.Net.Made.Count == n, 0.25, 2);
                 Assert.That(r.Ws.Brought, Is.EqualTo(SignIn(1, r.C.UnixMs())), "try " + n + ": a sign-in of its own");

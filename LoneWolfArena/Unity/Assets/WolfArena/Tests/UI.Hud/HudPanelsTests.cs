@@ -1,11 +1,11 @@
-// EditMode tests of the HUD's panels (hud lane; hud_panels.gd main): the weapon pick's header, its read-only side and
-// its timer (round_rules_unit.gd _pick_panel), its fit on the screen with the stat panel and the chips
-// (weapons_unit.gd _panel_fits), the stat panel's numbers (weapons.gd stat_bars, magazine_text, attach_effect: the
-// values Godot 4.7.2 computes at 041233d, typed in), the taps through the HUD's router (a card, a resting card, SELECT,
-// on_pick once), the watched pick closing, the scoreboard clear of the minimap and the weapon panel, and what the
-// panels draw (a RecordingCanvas whose text is half an em wide per character).
+// EditMode tests of the HUD's panels (hud lane; hud_panels.gd main): the weapon pick's title, its read-only side and its
+// timer (round_rules_unit.gd _pick_panel), that it holds nothing but the choice (a title, a clock, twelve guns with their
+// names, SELECT) and fills the screen from 16:9 to 21:9, the taps through the HUD's router (a card, a resting card, SELECT,
+// on_pick once), what stands and works beside it, the watched pick closing, the scoreboard clear of the minimap and the weapon
+// panel, and what the panels draw (a RecordingCanvas whose text is half an em wide per character).
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using WolfArena.Core;
@@ -93,11 +93,11 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void ThePickHeaderNamesItsRounds()
         {
-            Assert.That(Words(HudPanels.PickHeader(1, 9)), Is.EqualTo("PICK FOR ROUNDS 1-2"), "the picker's header names its rounds");
-            Assert.That(Words(HudPanels.PickHeader(2, 3, true)), Is.EqualTo("PICK YOUR GUN FOR ROUND 2"), "DUO / SQUAD's");
+            Assert.That(Words(HudPanels.PickHeader(1, 9)), Is.EqualTo("GUN FOR ROUNDS 1-2"), "the picker's title names its rounds");
+            Assert.That(Words(HudPanels.PickHeader(2, 3, true)), Is.EqualTo("GUN FOR ROUND 2"), "DUO / SQUAD's");
             Assert.That(Words(HudPanels.PickHeader(1, 0)), Is.EqualTo("PICK YOUR GUN"), "the target dummy's");
-            Assert.That(Words(HudPanels.PickHeader(9, 9)), Is.EqualTo("PICK FOR ROUND 9"), "the last round alone");
-            Assert.That(HudPanels.PickHeader(3, 9)[1].Color, Is.EqualTo(HudDraw.YELLOW), "the rounds in light teal");
+            Assert.That(Words(HudPanels.PickHeader(9, 9)), Is.EqualTo("GUN FOR ROUND 9"), "the last round alone");
+            Assert.That(HudPanels.PickHeader(3, 9)[1].Color, Is.EqualTo(UiKit.ACCENT_LINE), "the rounds in light teal");
         }
 
         [Test]
@@ -105,7 +105,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             var p = new HudPanels { Size = new Vector2(1560f, 720f) };
             var got = new List<string>();
-            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, got.Add, 3, new Dictionary<string, int> { ["ar"] = 4 }, RoundRules.PickerRows(9, true), "REX", 9);
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, got.Add, 3, new Dictionary<string, int> { ["ar"] = 4 }, "REX", 9);
             Assert.That(p.Watching && p.PickChoice == "", Is.True, "the waiting side has a strip, and no choice");
             Assert.That(p.Visible, Is.False, "no panel: what the HUD hides under one stays");
             Assert.That(p.Tap(p.CardRect(1).center) || p.Tap(p.SelectRect().center) || p.Tap(p.WaitRect().center), Is.False, "no finger is taken: the stick works");
@@ -117,7 +117,7 @@ namespace WolfArena.UI.Hud.Tests
             p.CloseBoard();
             p.ClosePick();
             Assert.That(!p.PickOpen && !p.Watching, Is.True, "gone: no gun was taken");
-            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, got.Add, 1, new Dictionary<string, int>(), RoundRules.PickerRows(9, true), "", 9);
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, got.Add, 1, new Dictionary<string, int>(), "", 9);
             Assert.That(!p.Watching && p.PickChoice == "ar", Is.True, "the picker's panel keeps its choice");
             p.Tick(20.0, 0.1);
             Assert.That(got, Is.EqualTo(new[] { "ar" }), "the picker's timer still picks");
@@ -126,59 +126,104 @@ namespace WolfArena.UI.Hud.Tests
 
         // ------------------------------------------------------------------ its fit (weapons_unit.gd _panel_fits)
 
+        /// From 16:9 to 21:9, and with a camera's hole at a side: two rows of six large pictures from edge to edge, a big SELECT
+        /// under the thumb that fires, everything large enough for a finger and for the eye.
         [Test]
-        public void ThePickFitsTheScreenWithItsStatPanelAndChips([Values(1280f, 1560f)] float width)
+        public void ThePickFillsTheScreenWithLargeGunsAndNames([Values(1280f, 1560f, 1607f, 1680f)] float width, [Values(0f, 48f)] float cutout)
         {
+            HudLayout.Inset = new GVec2(cutout, 0f);
             var vs = new Vector2(width, 720f);
             var p = new HudPanels { Size = vs };
-            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 1, null, RoundRules.PickerRows(9, true), "", 9);
-            double u = HudLayout.Unit(new GVec2(vs.x, vs.y));
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 1, new Dictionary<string, int> { ["ak"] = 2 }, "", 9);
+            p.Tick(0.5, 0.5);
             Rect r = p.PickRect();
-            Rect sr = p.StatsRect();
-            Rect last = p.CardRect(HudKit.PICKABLE.Length - 1);
-            Rect sel = p.SelectRect();
-            Assert.That(Encloses(new Rect(Vector2.zero, vs), r) && r.yMax <= vs.y * 0.93f, Is.True, "the pick fits the screen above the HP bar " + r);
-            Assert.That(Encloses(r, sr) && sr.y > last.yMax && sr.yMax < sel.y, Is.True,
-                "the stat panel sits under the cards and above SELECT, inside the pick " + sr);
-            for (int i = 0; i <= GunFacts.BARS.Count; i++)           // (the last place is MAGAZINE's)
+            Assert.That(r.y >= vs.y * 0.105f - 0.01f && r.yMax <= vs.y * 0.93f + 0.01f, Is.True, "between the score and the health line " + r);
+            Assert.That(r.x >= cutout && r.x <= cutout + 25f && r.xMax <= width && r.xMax >= width - 25f, Is.True, "from side to side " + r);
+            var places = new List<Rect> { p.SelectRect() };
+            for (int i = 0; i < HudKit.PICKABLE.Length; i++)
+                places.Add(p.CardRect(i));
+            for (int i = 0; i < places.Count; i++)
             {
-                Rect row = p.StatRect(i);
-                Assert.That(Encloses(Grow(sr, 0.5f), row) && row.height >= 28f && row.width >= 0.5 * u, Is.True, "bar " + i + " has its row " + row);
+                Assert.That(Encloses(r, places[i]), Is.True, i + ": on the page " + places[i]);
+                Assert.That(Mathf.Min(places[i].width, places[i].height), Is.GreaterThanOrEqualTo(60f), i + ": room for a finger " + places[i]);
                 for (int j = 0; j < i; j++)
-                    Assert.That(row.Overlaps(p.StatRect(j)), Is.False, "stats " + i + " and " + j + " each have their own row");
+                    Assert.That(places[i].Overlaps(places[j]), Is.False, i + " and " + j);
             }
-            var canvas = new RecordingCanvas(new HalfEm());
-            double room = sel.x - 0.11 * u - (r.x + 0.03 * u);
-            foreach (string id in HudKit.PICKABLE)
+            for (int i = 0; i < 6; i++)
             {
-                p.Select(id);
-                p.Chips(id);
-                Assert.That(p.ChipSize(canvas, room, u), Is.GreaterThanOrEqualTo(11), id + "'s attachment chips fit at a readable size");
+                Rect up = p.CardRect(i), low = p.CardRect(i + 6);
+                Assert.That(up.y == p.CardRect(0).y && up.x == low.x && low.y > up.yMax, Is.True, "two rows of six");
+                Assert.That(up.width * up.height, Is.GreaterThanOrEqualTo(180f * 170f), "a large card " + up);
+            }
+            Assert.That(p.CardRect(0).x - r.x, Is.EqualTo(r.xMax - p.CardRect(5).xMax).Within(0.05f), "the rows fill the page");
+            Rect select = p.SelectRect();
+            Assert.That(select.width >= 280f && select.height >= 68f, Is.True, "a big button " + select);
+            Assert.That(select.center.x, Is.GreaterThan(width * 0.72f), "under the right thumb");
+            using var fonts = new UiFonts();
+            var canvas = new RecordingCanvas(new FontMetrics(fonts));
+            p.DrawOn(canvas);
+            for (int i = 0; i < p.PickOptions.Count; i++)
+            {
+                string name = HudKit.Name(p.PickOptions[i]);
+                Rect card = p.CardRect(i);
+                CanvasCall said = canvas.Calls.Find(c => c.Op == "draw_string" && (string)c["text"] == name);
+                Assert.That((int)said["font_size"], Is.GreaterThanOrEqualTo(22), name + ": large letters");
+                Assert.That(canvas.Metrics.StringWidth("bold", name, (int)said["font_size"]), Is.LessThanOrEqualTo(card.width - 8f), name + " in its card");
+                CanvasCall picture = canvas.Calls.Find(c => c.Op == "draw_texture_rect" && card.Contains(((Rect)c["rect"]).center) && ((Texture2D)c["texture"]).name.StartsWith("pick_", StringComparison.Ordinal));
+                var at = (Rect)picture["rect"];
+                // the gun itself, not the frame of its picture: what is painted in it fills the room over the name
+                Rect gun = Painted(((Texture2D)picture["texture"]).name, at);
+                var room = Rect.MinMaxRect(card.x, card.y, card.xMax, card.yMax - 0.066f * 720f);
+                Assert.That(gun.width >= room.width * 0.8f || gun.height >= room.height * 0.8f, Is.True, name + " fills its card " + gun + " " + room);
+                Assert.That(gun.width * gun.height, Is.GreaterThanOrEqualTo(room.width * room.height * 0.4f), name + " is no thin strip " + gun + " " + room);
+                Assert.That(Encloses(room, gun), Is.True, name + " stands over its name " + gun + " " + room);
+                Assert.That(Vector2.Distance(gun.center, room.center), Is.LessThan(3f), name + " in the middle of it");
             }
         }
 
-        /// The strip while the other side picks: at the top, in the middle, clear of the sides at every width; its texts inside it.
+        static readonly Dictionary<string, Rect> painted = new Dictionary<string, Rect>(StringComparer.Ordinal);
+
+        /// What is painted of the gun picture `name` when it is drawn at `at`: its box without the clear edge.
+        static Rect Painted(string name, Rect at)
+        {
+            if (!painted.TryGetValue(name, out Rect of))
+            {
+                var t = new Texture2D(2, 2);
+                Assert.That(t.LoadImage(File.ReadAllBytes("Assets/WolfArena/Resources/Art/guns/" + name + ".png")), Is.True, name);
+                Color32[] px = t.GetPixels32();
+                int w = t.width, h = t.height, x0 = w, x1 = 0, y0 = h, y1 = 0;
+                for (int i = 0; i < px.Length; i++)
+                    if (px[i].a > 127)
+                    {
+                        (x0, x1) = (Math.Min(x0, i % w), Math.Max(x1, i % w + 1));
+                        (y0, y1) = (Math.Min(y0, h - 1 - i / w), Math.Max(y1, h - i / w));
+                    }
+                UnityEngine.Object.DestroyImmediate(t);
+                painted[name] = of = Rect.MinMaxRect(x0 / (float)w, y0 / (float)h, x1 / (float)w, y1 / (float)h);
+            }
+            return new Rect(at.x + of.x * at.width, at.y + of.y * at.height, of.width * at.width, of.height * at.height);
+        }
+
+        /// The strip while the other side picks: at the top, in the middle, clear of the sides at every width; its texts inside it,
+        /// and nothing in it but who picks, for which rounds and how long.
         [Test]
-        public void TheWaitingStripStandsInTheTopMiddle([Values(1280f, 1560f, 1607f)] float width)
+        public void TheWaitingStripStandsInTheTopMiddle([Values(1280f, 1560f, 1607f, 1680f)] float width)
         {
             var p = new HudPanels { Size = new Vector2(width, 720f) };
             foreach (string name in new[] { "REX", "MWMWMWMWMWMWMWMW" })
             {
-                p.OpenPick(HudKit.PICKABLE, "", 14.0, null, 3, new Dictionary<string, int> { ["ar"] = 4, ["kar98k"] = 2 }, RoundRules.PickerRows(9, true), name, 9);
+                p.OpenPick(HudKit.PICKABLE, "", 14.0, null, 3, new Dictionary<string, int> { ["ar"] = 4, ["kar98k"] = 2 }, name, 9);
                 p.Tick(0.5, 0.5);
                 Rect r = p.WaitRect();
                 Assert.That(r.center.x, Is.EqualTo(width * 0.5f).Within(0.01f));
-                Assert.That(r.x >= width * 0.5f - (width - 0.98f * 720f) * 0.5f - 0.01f && r.width <= 645.2f && r.width >= 500f, Is.True, "beside the voice and the gun's panel " + r);
+                Assert.That(r.x >= width * 0.5f - (width - 0.98f * 720f) * 0.5f - 0.01f && r.width <= 520f && r.width >= 500f, Is.True, "beside the voice and the gun's panel " + r);
                 Assert.That(r.y >= 0.13f * 720f && r.yMax <= 0.24f * 720f, Is.True, "under the score, over the middle " + r);
                 var canvas = new RecordingCanvas(new HalfEm());
                 p.DrawOn(canvas);
-                Assert.That(canvas.Calls.FindAll(c => c.Op == "draw_string").Count, Is.GreaterThanOrEqualTo(6));
                 foreach (CanvasCall c in canvas.Calls)
                     if (c.Op == "draw_string")
                         Assert.That(Grow(r, 0.5f).Contains((Vector2)c["pos"]), Is.True, name + ": \"" + c["text"] + "\"");
-                Assert.That(Texts(p.DrawOn), Does.Contain(name).And.Contain(" IS PICKING").And.Contain("ROUNDS 3-4  ").And.Contain("ONE GUN FOR BOTH")
-                    .And.Contain("4 Rounds").And.Contain("2 Rounds").And.Contain("14"));
-                Assert.That(Texts(p.DrawOn), Does.Not.Contain("SELECT").And.Not.Contain("GUN"));
+                Assert.That(Texts(p.DrawOn), Is.EquivalentTo(new[] { name, " IS PICKING", "ROUNDS 3-4", "14" }));
             }
         }
 
@@ -216,36 +261,6 @@ namespace WolfArena.UI.Hud.Tests
             return ((Rect)c["rect"]).width;
         }
 
-        /// What a gun is for and how many hits it needs, in the GUN row: true for every gun, and inside the row at every width.
-        [Test]
-        public void TheGunRowSaysWhatTheChosenGunIsFor([Values(1280f, 1560f, 1607f)] float width)
-        {
-            var p = new HudPanels { Size = new Vector2(width, 720f) };
-            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 1, null, RoundRules.PickerRows(9, true), "", 9);
-            p.Tick(0.5, 0.5);
-            double u = HudLayout.Unit(new GVec2(width, 720f));
-            foreach (string id in HudKit.PICKABLE)
-            {
-                p.Select(id);
-                WeaponDef d = Weapons.DEFS[id];
-                int near = GunFacts.HitsToDown(d, "body", 10.0), far = GunFacts.HitsToDown(d, "body", 20.0), head = GunFacts.HitsToDown(d, "head", 10.0);
-                (string words, string hits) = p.Purpose(id);
-                Assert.That(words, Is.EqualTo(GunWords.Short(id)), id);
-                Assert.That(hits, Is.EqualTo("10 M " + near + " HIT" + (near == 1 ? "" : "S") + "   20 M " + far + " HIT" + (far == 1 ? "" : "S") + "   HEAD " + head), id);
-                var canvas = new RecordingCanvas(new HalfEm());
-                p.DrawOn(canvas);
-                CanvasCall said = canvas.Calls.Find(c => c.Op == "draw_string" && (string)c["text"] == words);
-                Assert.That(said, Is.Not.Null, id);
-                Assert.That((int)said["font_size"], Is.GreaterThanOrEqualTo(width > 1300f ? 15 : 11), id + ": readable");
-                Rect r = p.PickRect();
-                CanvasCall use = canvas.Calls.Find(c => c.Op == "draw_string" && (string)c["text"] == "THIS GUN");
-                float left = ((Vector2)said["pos"]).x, taken = ((Vector2)use["pos"]).x + new HalfEm().StringWidth("semi", "THIS GUN", (int)use["font_size"]);
-                Assert.That(left, Is.GreaterThan(taken), id + ": beside who uses it");
-                CanvasCall last = canvas.Calls.FindLast(c => c.Op == "draw_string" && Mathf.Abs(((Vector2)c["pos"]).y - ((Vector2)said["pos"]).y) < 3f);
-                Assert.That(((Vector2)last["pos"]).x + new HalfEm().StringWidth("semi", (string)last["text"], (int)last["font_size"]), Is.LessThanOrEqualTo(r.xMax - 0.02 * u), id);
-            }
-        }
-
         static bool Encloses(Rect outer, Rect inner) =>
             inner.x >= outer.x && inner.y >= outer.y && inner.xMax <= outer.xMax && inner.yMax <= outer.yMax;
 
@@ -253,80 +268,29 @@ namespace WolfArena.UI.Hud.Tests
 
         // ------------------------------------------------------------------ the stat panel's numbers (weapons.gd)
 
-        static readonly Dictionary<string, double[]> GodotBars = new Dictionary<string, double[]>
-        {
-            // Godot 4.7.2, weapons.gd stat_bars at 041233d (STATS order)
-            ["ar"] = new[] { 39.400001525878906, 56.19317118326823, 79.0, 69.875, 30, 51.3417119032592, 75.1125, 8.0 },
-            ["smg"] = new[] { 26.26666768391927, 88.99090853604403, 19.0, 69.875, 28, 33.82398566878318, 90.1, 10.0 },
-            ["lever"] = new[] { 92.1999992957482, 38.39638629591609, 12.0, 65.76470588235294, 2, 5.321934433892149, 75.385, 8.0 },
-            ["sg"] = new[] { 87.10399883563701, 35.39962519977923, 10.0, 46.583333333333336, 6, 5.321934433892149, 72.52374999999998, 0.0 },
-            ["pistol"] = new[] { 66.19999694824219, 31.062665628000225, 81.0, 78.18181818181819, 7, 28.861355469888935, 82.33375, 0.0 },
-            ["sniper"] = new[] { 100.0, 16.803335977568103, 97.9, 41.407407407407405, 7, 100.0, 57.80875, 10.0 },
-            ["ak"] = new[] { 43.37037121808088, 52.92704806301763, 73.0, 62.11111111111111, 30, 38.034875658925856, 68.3, 10.0 },
-            ["groza"] = new[] { 40.392593948929395, 56.19317118326823, 77.0, 69.875, 30, 80.25187979624785, 68.3, 30.0 },
-            ["bizon"] = new[] { 33.92777909172906, 71.95724066018255, 22.2, 62.11111111111111, 25, 49.32857458465257, 90.1, 0.0 },
-            ["m1917"] = new[] { 42.129630689267756, 56.19317118326823, 18.0, 49.68888888888889, 12, 35.91554413294046, 82.33375, 20.0 },
-            ["sks"] = new[] { 67.49999706561749, 33.74599244387484, 94.30000000000001, 52.0, 10, 92.31163463866358, 61.21499999999999, 10.0 },
-            ["kar98k"] = new[] { 83.74999853280875, 18.253417008713466, 84.0, 37.266666666666666, 5, 100.0, 57.80875, 54.0 },
-            ["sidearm"] = new[] { 25.1722231970893, 50.32386856462488, 27.0, 97.21739130434783, 17, 40.118471038323136, 82.33375, 0.0 },
-            ["fists"] = new[] { 33.92777909172906, 33.71666802300347, 2.0, 100.0, -1, 100.0, 95.55, 0.0 },
-            ["nope"] = new[] { 39.400001525878906, 56.19317118326823, 79.0, 69.875, 30, 51.3417119032592, 75.1125, 8.0 },
-        };
-
-        [Test]
-        public void TheStatPanelHasGodotsNumbers()
-        {
-            foreach (KeyValuePair<string, double[]> e in GodotBars)
-            {
-                double[] bars = HudKit.StatBars(e.Key);
-                for (int i = 0; i < bars.Length; i++)
-                    Assert.That(bars[i], Is.EqualTo(e.Value[i]).Within(1e-9), e.Key + " " + HudKit.STATS[i]);
-            }
-            Assert.That(HudKit.MagazineText("sniper"), Is.EqualTo("5 -> 7"));
-            Assert.That(HudKit.MagazineText("ar"), Is.EqualTo("30"));
-            Assert.That(HudKit.MagazineText("fists"), Is.EqualTo("-1"));
-            Assert.That(HudKit.MagazineText("nope"), Is.EqualTo("30"));
-            Assert.That(HudKit.AttachEffect("MAGAZINE", "sniper"), Is.EqualTo("5 -> 7 ROUNDS"));
-            Assert.That(HudKit.AttachEffect("MAGAZINE", "ar"), Is.EqualTo("30 -> 30 ROUNDS"));
-            Assert.That(HudKit.AttachEffect("FOREGRIP", "ak"), Is.EqualTo("STEADIER LONG BURSTS"));
-            Assert.That(HudKit.AttachEffect("LASER", "ar"), Is.EqualTo(""));
-            var p = new HudPanels();
-            Assert.That(p.Facts("ar"), Is.SameAs(GunFacts.For("ar")), "the bars say what the page GUNS says");
-            Assert.That(p.Chips("sniper"), Is.EqualTo(new[] { "ZOOM WHEN AIMING", "5 -> 7 ROUNDS" }), "the sniper's chips");
-            Assert.That(p.Chips("smg"), Is.EqualTo(new[] { "20 -> 28 ROUNDS" }));
-            Assert.That(p.Chips("lever"), Is.Empty, "no attachments");
-        }
-
         /// <summary>
         /// The integration (unity/integrate, the hud lane's F8): HudKit holds no copy of weapons.gd's DEFS but reads the
-        /// combat lane's port (Core.Rules Weapons): every weapon's name, class, icon, rounds, sight, crosshair and kit, the
-        /// pick grid, SWITCH's cycle, the stats and their bars, the icons the HUD preloads.
+        /// combat lane's port (Core.Rules Weapons): every weapon's name, icon, rounds, sight and crosshair, the pick grid,
+        /// SWITCH's cycle, the icons the HUD preloads.
         /// </summary>
         [Test]
         public void TheKitIsTheCombatLanesWeapons()
         {
             Assert.That(HudKit.PICKABLE, Is.EqualTo(Weapons.PICKABLE));
             Assert.That(HudKit.CYCLE, Is.EqualTo(Weapons.CYCLE));
-            Assert.That(HudKit.STATS, Is.EqualTo(Weapons.STATS));
             Assert.That(HudKit.Icons(), Is.EqualTo(Weapons.Icons()));
             foreach (string id in Weapons.DEF_ORDER)
             {
                 WeaponDef w = Weapons.DEFS[id];
                 Assert.That(HudKit.Has(id), Is.True, id);
                 Assert.That(HudKit.Name(id), Is.EqualTo(w.Name), id);
-                Assert.That(HudKit.Class(id), Is.EqualTo(w.Class), id);
                 Assert.That(GV.Str(HudKit.Def(id)["icon"]), Is.EqualTo(w.Icon), id);
                 Assert.That(HudKit.Mag(id), Is.EqualTo(w.Mag), id);
                 Assert.That(HudKit.Reserve(id), Is.EqualTo(w.Reserve), id);
                 Assert.That(HudKit.Crosshair(id), Is.EqualTo(w.Crosshair), id);
-                Assert.That(HudKit.Attach(id), Is.EqualTo(w.Attach), id);
                 Assert.That(HudKit.Sight(id), Is.EqualTo(Player.SightOf(w)), id + ": player.gd sight_of");
                 Assert.That(HudKit.IsMelee(id), Is.EqualTo(w.Melee), id);
                 Assert.That(HudKit.MoveMult(HudKit.Def(id)), Is.EqualTo(Weapons.MoveMult(w)), id);
-                GDict bars = Weapons.StatBars(id);
-                double[] mine = HudKit.StatBars(id);
-                for (int i = 0; i < HudKit.STATS.Length; i++)
-                    Assert.That(mine[i], Is.EqualTo(GV.Float(bars[HudKit.STATS[i]])), id + " " + HudKit.STATS[i]);
             }
             Assert.That(HudKit.Has("nope"), Is.False);
             Assert.That(HudKit.Name("nope"), Is.EqualTo(Weapons.DEFS[HudKit.DEFAULT_PICK].Name), "the default pick");
@@ -477,10 +441,10 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(texts, Does.Contain("WOLF").And.Contain("AVA").And.Contain("KNOCKED").And.Contain("LEFT").And.Contain("REVIVES"));
             Tap(hud.Panels.BoardCloseRect().center);
             hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
-            Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN FOR ROUND 1"));
+            Assert.That(Words(hud.Panels.Header), Is.EqualTo("GUN FOR ROUND 1"));
             Frame();                           // (the pick fades in: nothing shows before its first frame)
             texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("EVERY PLAYER PICKS ").And.Contain("THEIR OWN GUN"));
+            Assert.That(texts, Is.EquivalentTo(Choice("GUN FOR ", "ROUND 1", "10")), "the title says it all");
         }
 
         [Test]
@@ -495,39 +459,178 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Words(hud.Panels.Header), Is.EqualTo("PICK YOUR GUN"), "not DUO / SQUAD's header");
             Frame();                           // (the pick fades in: nothing shows before its first frame)
             List<string> texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("BOTH PLAYERS GET ").And.Contain("THIS GUN"));
-            Assert.That(texts, Does.Not.Contain("EVERY PLAYER PICKS "));
+            Assert.That(texts, Is.EquivalentTo(Choice("PICK YOUR GUN", "10")));
         }
 
         // ------------------------------------------------------------------ the pick's drawing
 
-        [Test]
-        public void ThePickDrawsItsCardsStatsStripAndSelect()
+        /// What the page says when nothing rests: `words` (its title and its clock), the guns' names, SELECT.
+        static List<string> Choice(params string[] words)
         {
-            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, new Dictionary<string, int> { ["ar"] = 2, ["smg"] = 1 },
-                RoundRules.PickerRows(9, true));
+            var all = new List<string>(words) { "SELECT" };
+            foreach (string id in HudKit.PICKABLE)
+                all.Add(HudKit.Name(id));
+            return all;
+        }
+
+        /// Nothing on the page but the choice. Whatever comes to it one day has to come here too.
+        [Test]
+        public void ThePickSaysNothingButItsRoundsTheClockTheGunsNamesAndSelect()
+        {
+            var p = new HudPanels { Size = new Vector2(1560f, 720f) };
+            p.OpenPick(HudKit.PICKABLE, "sniper", 10.0, null, 3, null, "", 9);
+            p.Tick(0.0, 0.5);
+            Assert.That(Texts(p.DrawOn), Is.EquivalentTo(Choice("GUN FOR ", "ROUNDS 3-4", "10")));
+            foreach (string id in HudKit.PICKABLE)
+            {
+                p.Select(id);
+                Assert.That(Texts(p.DrawOn), Is.EquivalentTo(Choice("GUN FOR ", "ROUNDS 3-4", "10")), id + ": a choice says nothing more");
+            }
+            p.OpenPick(HudKit.PICKABLE, "sniper", 10.0, null, 3, new Dictionary<string, int> { ["ar"] = 2, ["smg"] = 1 }, "", 9);
+            p.Tick(0.0, 0.5);
+            List<string> want = Choice("GUN FOR ", "ROUNDS 3-4", "10");
+            want.Add(HudPanels.RESTING);
+            want.Add(HudPanels.RESTING);
+            Assert.That(Texts(p.DrawOn), Is.EquivalentTo(want), "a resting gun has its one word");
+        }
+
+        /// A resting gun is dim and says so in its card; the chosen one has a band of teal under its name, an edge and a tick.
+        [Test]
+        public void TheChosenGunIsUnmistakableAndARestingOneIsDim()
+        {
+            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, new Dictionary<string, int> { ["ar"] = 2 });
+            HudPanels p = hud.Panels;
+            List<CanvasCall> calls = PanelCalls();
+            foreach (string id in HudKit.PICKABLE)
+            {
+                Rect card = p.CardRect(p.CardOf(id));
+                bool chosen = id == "sniper", rests = id == "ar";
+                Assert.That(TextsIn(calls, card), Is.EquivalentTo(rests ? new[] { HudKit.Name(id), HudPanels.RESTING } : new[] { HudKit.Name(id) }), id);
+                var picture = (Color)calls.Find(c => c.Op == "draw_texture_rect" && card.Contains(((Rect)c["rect"]).center) && ((Rect)c["rect"]).width > 60f)["modulate"];
+                Assert.That(picture.a, rests ? (NUnit.Framework.Constraints.IResolveConstraint)Is.LessThan(0.35f) : Is.EqualTo(1f).Within(1e-3f), id + "'s picture");
+                Color name = InkOf(calls, HudKit.Name(id));
+                AssertRgb(name, chosen ? UiKit.INK : rests ? UiKit.TEXT_DIM : UiKit.TEXT, id + "'s name");
+                CanvasCall band = calls.Find(c => c.Op == "draw_rect" && Mathf.Abs(((Rect)c["rect"]).yMax - card.yMax) < 0.01f && Mathf.Abs(((Rect)c["rect"]).x - card.x) < 0.01f);
+                Assert.That(band != null, Is.EqualTo(chosen), id + ": the band under the name");
+                if (chosen)
+                    AssertRgb((Color)band["color"], UiKit.ACCENT, "the chosen name's band");
+                Assert.That(calls.Exists(c => c.Op == "draw_texture_rect" && card.Contains(((Rect)c["rect"]).center) && ((Texture2D)c["texture"]).name == "v_tick"), Is.EqualTo(chosen), id + "'s tick");
+            }
+        }
+
+        /// The page has the screen: the fight's buttons and the gun's panel, which would look out at its edges, are neither drawn
+        /// nor pressed until it closes. The stick and the gear stay.
+        [Test]
+        public void TheFightsButtonsAreAwayUnderThePage()
+        {
+            hud.Size = new Vector2(1560f, 720f);
+            hud.ReloadLayout();
+            Vector2 At(string id)
+            {
+                GVec2 c = HudLayout.Center((GDict)hud.Layout[id], new GVec2(1560f, 720f));
+                return new Vector2(c.x, c.y);
+            }
+            int Icons()
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                hud.DrawOn(canvas);
+                return canvas.Calls.FindAll(c => c.Op == "draw_texture_rect").Count;
+            }
             Frame();
-            List<string> texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("GUN").And.Contain("SELECT").And.Contain("BOTH PLAYERS GET ").And.Contain("THIS GUN"));
-            Assert.That(texts, Does.Contain("M4A1").And.Contain("ASSAULT RIFLE").And.Contain("FALCON SR").And.Contain("SNIPER RIFLE")
-                .And.Contain("MARKSMAN RIFLE"));
-            Assert.That(texts, Does.Contain("2 Rounds").And.Contain("1 Round"), "the resting guns");
-            Assert.That(texts, Does.Contain("Rounds").And.Contain("THE GUN YOU PICK RESTS FOR THE 4 ROUNDS AFTER").And.Contain("9"), "the strip");
-            foreach (string question in GunFacts.BARS)
-                Assert.That(texts, Does.Contain(question), "the five questions of a fight");
-            GunFacts f = GunFacts.For("sniper");
-            for (int k = 0; k < GunFacts.BARS.Count; k++)
-                Assert.That(texts, Does.Contain(f.Value(k)), GunFacts.BARS[k] + ": the sniper's own number");
-            Assert.That(texts, Does.Contain("5").And.Contain("7"), "its magazine 5 -> 7");
-            foreach (string gone in new[] { "DAMAGE", "RATE OF FIRE", "ACCURACY", "MOVEMENT SPEED", "ARMOR PENETRATION" })
-                Assert.That(texts, Does.Not.Contain(gone), "no number without a meaning in a fight");
-            Assert.That(texts, Does.Contain("SCOPE 8X").And.Contain("ZOOM WHEN AIMING").And.Contain("MAGAZINE"), "its chips");
-            Assert.That(texts, Does.Contain("10"), "the countdown");
-            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex", null, RoundRules.PickerRows(9, false));
+            int before = Icons();
+            var buttons = new[] { "fire_r", "jump", "crouch", "prone", "reload" };
+            foreach (string id in buttons)
+                Assert.That(hud.WidgetAt(At(id)), Is.EqualTo(id));
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
             Frame();
-            texts = Texts(hud.Panels.DrawOn);
-            Assert.That(texts, Does.Contain("REX").And.Contain(" IS PICKING").And.Contain("ONE GUN FOR BOTH"), "the other side picks: a strip");
-            Assert.That(texts, Does.Not.Contain(GunFacts.BARS[0]).And.Not.Contain("SELECT"), "no window");
+            foreach (string id in buttons)
+                Assert.That(hud.WidgetAt(At(id)), Is.Empty, id + " is not there");
+            Assert.That(hud.WidgetAt(At("settings")), Is.EqualTo("settings"), "the gear is");
+            Assert.That(Icons(), Is.LessThan(before - buttons.Length), "nor are they drawn");
+            hud.CloseWeaponPick();
+            Frame();
+            foreach (string id in buttons)
+                Assert.That(hud.WidgetAt(At(id)), Is.EqualTo(id), "back with the page's end");
+            Assert.That(Icons(), Is.EqualTo(before));
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
+            Frame();
+            Assert.That(hud.WidgetAt(At("jump")), Is.EqualTo("jump"), "who waits keeps them all");
+        }
+
+        /// The page has a clock of its own: the strip over it says the score alone, and the waiting player's empty gun panel does not say
+        /// again what the strip in the middle says.
+        [Test]
+        public void NothingIsSaidTwiceWhileAGunIsPicked()
+        {
+            arena.PrepLeftNow = 13f;
+            player.Picking = true;
+            Frame();
+            List<string> before = Texts(hud.DrawOn);
+            Assert.That(before, Does.Contain(HudDraw.TimeText(13.0)));
+            Assert.That(before.Exists(t => t.StartsWith("Picking", StringComparison.Ordinal)), Is.True, "nothing else says it yet");
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 14f, null);
+            Frame();
+            List<string> now = Texts(hud.DrawOn);
+            Assert.That(now, Does.Not.Contain(HudDraw.TimeText(13.0)).And.Contain("-"));
+            Assert.That(now.FindAll(t => t.Contains("PREPARE")), Is.Empty);
+            Assert.That(Texts(hud.Panels.DrawOn).FindAll(t => t == "13").Count, Is.EqualTo(1), "one clock");
+            hud.CloseWeaponPick();
+            hud.WatchWeaponPick(HudKit.PICKABLE, 14f, "Rex");
+            Frame();
+            now = Texts(hud.DrawOn);
+            Assert.That(now, Does.Contain(HudDraw.TimeText(13.0)), "who waits has the match's clock");
+            Assert.That(now.Exists(t => t.StartsWith("Picking", StringComparison.Ordinal)), Is.False, "the strip says who picks");
+        }
+
+        /// The ring moves in every frame, and only it: the page (twelve cards and their words) is not painted again for it.
+        [Test]
+        public void WhileOnlyTheClockMovesThePageIsNotPaintedAgain([Values(false, true)] bool waits)
+        {
+            string Drawn(Action<ICanvas2D> draw)
+            {
+                var canvas = new RecordingCanvas(new HalfEm());
+                draw(canvas);
+                Assert.That(canvas.Calls, Is.Not.Empty);
+                return string.Join("\n", canvas.Calls);
+            }
+            var p = new HudPanels { Size = new Vector2(1560f, 720f) };
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 1, null, waits ? "REX" : "", 9);
+            p.Tick(0.5, 0.5);
+            string page = Drawn(p.DrawPage), clock = Drawn(p.DrawClock);
+            for (int i = 0; i < 90; i++)
+            {
+                p.Tick(1.0 / 60.0, 1.0 / 60.0);
+                Assert.That(Drawn(p.DrawPage), Is.EqualTo(page), "frame " + i);
+                string now = Drawn(p.DrawClock);
+                Assert.That(now, Is.Not.EqualTo(clock), "the ring moves");
+                clock = now;
+            }
+            var element = p.MakeElement(null);
+            Assert.That(element.childCount, Is.EqualTo(1), "a canvas for the page and one over it for its clock");
+        }
+
+        /// Who moved FIRE to the left half presses with the left thumb: SELECT stands there.
+        [Test]
+        public void SelectStandsUnderTheThumbThatFires()
+        {
+            var got = new List<string>();
+            hud.OpenWeaponPick(HudKit.PICKABLE, "smg", 10f, got.Add);
+            Rect page = hud.Panels.PickRect(), right = hud.Panels.SelectRect();
+            Assert.That(hud.LeftHanded, Is.False);
+            var layout = new GDict();
+            foreach (string id in HudLayout.ORDER)
+                layout[id] = hud.Layout[id];
+            GDict fire = ((GDict)hud.Layout["fire_r"]).Duplicate();
+            fire["x"] = 0.15;
+            fire["a"] = "l";
+            layout["fire_r"] = fire;
+            hud.Layout = layout;
+            Assert.That(hud.LeftHanded, Is.True);
+            Rect left = hud.Panels.SelectRect();
+            Assert.That(left.x - page.x, Is.EqualTo(page.xMax - right.xMax).Within(0.05f), "the same place, mirrored");
+            Assert.That((left.size, left.y), Is.EqualTo((right.size, right.y)));
+            Tap(left.center);
+            Assert.That(got, Is.EqualTo(new[] { "smg" }));
         }
 
         // ------------------------------------------------------------------ the panels' look (Tools/ported_from/look.txt)
@@ -592,7 +695,7 @@ namespace WolfArena.UI.Hud.Tests
         [Test]
         public void ThePickIsMadeOfTheMenusPlates()
         {
-            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, null, RoundRules.PickerRows(9, true));
+            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null);
             List<CanvasCall> calls = PanelCalls();
             AssertRgb(Plate(calls, hud.Panels.PickRect(), "the panel"), UiKit.PAGE_BOTTOM, "the panel is ink");
             int at = hud.Panels.CardOf("sniper");
@@ -611,7 +714,7 @@ namespace WolfArena.UI.Hud.Tests
                 }
             Assert.That(edges, Is.EqualTo(1), "one card is chosen");
             AssertNoGold(calls, "the pick");
-            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex", null, RoundRules.PickerRows(9, false));
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
             calls = PanelCalls();
             Assert.That(calls.Exists(c => c.Op == "draw_string" && Equals(c["text"], "SELECT")), Is.False, "no button of a window while the other side picks");
             AssertNoGold(calls, "the other side's pick");
@@ -665,47 +768,9 @@ namespace WolfArena.UI.Hud.Tests
             p.OpenPick(new[] { "sniper", "fists", "smg", "ak" }, "ar", 14.0, null);
             Assert.That(p.PickOptions, Is.EqualTo(new[] { "ak", "smg", "sniper", "fists" }), "a thing without a place stands last");
             Assert.That(p.PickChoice, Is.EqualTo("sniper"), "nothing of the list was asked for: its first, as it came");
-            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 3, new Dictionary<string, int> { ["ar"] = 4 }, RoundRules.PickerRows(9, true), "", 9);
+            p.OpenPick(HudKit.PICKABLE, "ar", 14.0, null, 3, new Dictionary<string, int> { ["ar"] = 4 }, "", 9);
             Assert.That(p.PickChoice, Is.EqualTo(RoundRules.LegalPick("ar", Weapons.PICKABLE, 3, new Dictionary<long, string> { [1L] = "ar" })),
                 "the gun marked while the one asked for rests is the one the match would give");
-        }
-
-        [Test]
-        public void TheFirstChipSaysHowFarAGunIsFor()
-        {
-            var want = new Dictionary<string, (string Word, Color Ground)>
-            {
-                ["sg"] = ("SHORT RANGE", UiKit.TEXT), ["lever"] = ("SHORT RANGE", UiKit.TEXT), ["m1917"] = ("SHORT RANGE", UiKit.TEXT),
-                ["smg"] = ("SHORT RANGE", UiKit.TEXT), ["bizon"] = ("SHORT RANGE", UiKit.TEXT),        // (a red box with CLOSE read like a button)
-                ["ak"] = ("MID RANGE", UiKit.GOLD), ["groza"] = ("MID RANGE", UiKit.GOLD), ["ar"] = ("MID RANGE", UiKit.GOLD),
-                ["pistol"] = ("MID RANGE", UiKit.GOLD),
-                ["kar98k"] = ("LONG RANGE", UiKit.ACCENT), ["sks"] = ("LONG RANGE", UiKit.ACCENT), ["sniper"] = ("LONG RANGE", UiKit.ACCENT),
-            };
-            Assert.That(want.Keys, Is.EquivalentTo(Weapons.PICKABLE));
-            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null, null, RoundRules.PickerRows(9, true));
-            HudPanels p = hud.Panels;
-            double u = HudLayout.Unit(new GVec2(hud.Size.x, hud.Size.y));
-            foreach (KeyValuePair<string, (string Word, Color Ground)> e in want)
-            {
-                p.Select(e.Key);
-                List<CanvasCall> calls = PanelCalls();
-                CanvasCall word = calls.Find(c => c.Op == "draw_string" && (string)c["text"] == e.Value.Word);
-                Assert.That(word, Is.Not.Null, e.Key + " is for " + e.Value.Word);
-                AssertRgb((Color)word["modulate"], UiKit.INK, e.Key + ": ink letters");
-                Assert.That((int)word["font_size"], Is.GreaterThanOrEqualTo(15), "20 px on a phone 960 high");
-                Vector2 at = (Vector2)word["pos"];
-                CanvasCall chip = calls.FindLast(c => c.Op == "draw_rect" && ((Rect)c["rect"]).Contains(at));
-                Assert.That(chip, Is.Not.Null, "the chip under the word");
-                var box = (Rect)chip["rect"];
-                AssertRgb((Color)chip["color"], e.Value.Ground, e.Key + "'s chip");
-                Assert.That(box.height, Is.GreaterThanOrEqualTo(30f), "40 px high there");
-                Assert.That(box.x, Is.EqualTo(p.StatsRect().x).Within(0.5f), "the first of the footer");
-                Assert.That(box.center.y, Is.EqualTo(p.SelectRect().center.y).Within(0.5f));
-                foreach (CanvasCall c in calls)
-                    if (c.Op == "draw_string" && !ReferenceEquals(c, word))
-                        Assert.That(box.Contains((Vector2)c["pos"]), Is.False, e.Key + ": \"" + c["text"] + "\" stands beside it");
-                Assert.That(((Vector2)word["pos"]).x + new HalfEm().StringWidth("bold", e.Value.Word, (int)word["font_size"]), Is.LessThanOrEqualTo(box.xMax));
-            }
         }
 
         /// SELECT and the X did the same: a pick in a match is made once, and an X does not say so. Only where the page can be
@@ -715,7 +780,7 @@ namespace WolfArena.UI.Hud.Tests
         {
             var p = new HudPanels { Size = new Vector2(1560f, 720f) };
             var got = new List<string>();
-            p.OpenPick(HudKit.PICKABLE, "sks", 14.0, got.Add, 1, null, RoundRules.PickerRows(9, true), "", 9);
+            p.OpenPick(HudKit.PICKABLE, "sks", 14.0, got.Add, 1, null, "", 9);
             p.Tick(0.5, 0.5);
             Assert.That(HasX(p), Is.False, "a 1 VS 1");
             Assert.That(p.Tap(p.PickCloseRect().center), Is.True, "the finger is still on the page");
@@ -740,17 +805,16 @@ namespace WolfArena.UI.Hud.Tests
         }
 
         [Test]
-        public void ThePickIsACalmGroundAndItsStatsAreEasyToRead()
+        public void ThePickIsACalmGround()
         {
-            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, null, RoundRules.PickerRows(9, true));
+            hud.OpenWeaponPick(HudKit.PICKABLE, "sniper", 10f, null, new Dictionary<string, int> { ["ar"] = 2 });
             List<CanvasCall> calls = PanelCalls();
-            Assert.That(Plate(calls, hud.Panels.PickRect(), "the panel").a, Is.EqualTo(0.98f).Within(0.005f), "the arena does not show through");
+            Assert.That(Plate(calls, hud.Panels.PickRect(), "the panel").a, Is.EqualTo(1f), "the arena does not show through");
             for (int i = 0; i < HudKit.PICKABLE.Length; i++)
-                Assert.That(Plate(calls, hud.Panels.CardRect(i), "card " + i).a, Is.EqualTo(0.98f).Within(0.005f), "card " + i);
-            var sizes = new List<int>();
-            foreach (string stat in new List<string>(GunFacts.BARS) { "MAGAZINE" })
-                sizes.Add((int)calls.Find(c => c.Op == "draw_string" && (string)c["text"] == stat && hud.Panels.StatsRect().Contains((Vector2)c["pos"]))["font_size"]);
-            Assert.That(sizes, Is.All.EqualTo(18), "24 px on a phone 960 high: " + string.Join(", ", sizes));
+                Assert.That(Plate(calls, hud.Panels.CardRect(i), "card " + i).a, Is.EqualTo(1f), "card " + i);
+            Color rests = Plate(calls, hud.Panels.CardRect(hud.Panels.CardOf("ar")), "the resting gun's card");
+            AssertRgb(rests, UiKit.INK, "a resting gun's card is a darker colour, no thinner one");
+            Assert.That(rests.grayscale, Is.LessThan(UiKit.CARD.grayscale));
             hud.Panels.ClosePick();
             Tap(hud.ScoreRect().center);
             Assert.That(Plate(PanelCalls(), hud.Panels.BoardRect(), "the scoreboard").a, Is.EqualTo(HudDraw.PANEL_BG.a).Within(0.005f));

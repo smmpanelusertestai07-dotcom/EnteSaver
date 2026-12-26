@@ -553,17 +553,11 @@ namespace WolfArena.Server.Tests
             RoomGone();
             for (int i = 0; i < 20; i++)
                 api.Process(0.001);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                api.Process(0.001);
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "while the seat is due");
+            Allocations.AssertNone("100 frames while the seat is due", () => api.Process(0.001), 100);
             api.Paid = new GDict();
             for (int i = 0; i < 20; i++)
                 api.Process(0.001);
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                api.Process(0.001);
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "with no challenge");
+            Allocations.AssertNone("100 frames with no challenge", () => api.Process(0.001), 100);
         }
 #endif
     }

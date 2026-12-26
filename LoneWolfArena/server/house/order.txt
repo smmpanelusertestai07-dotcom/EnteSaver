@@ -1,0 +1,5 @@
+# ONE WORD FOR THE TEST MACHINE AT AWS (HOUSE.txt, AWS). A commit on main that changes this file is an order: the job
+# "house" of .github/workflows/lonewolf-arena.yml does it at once. The words: nothing, up, up-small, up-tiny, look, again,
+# again-now, off, off-now, away, away-now, guard (job.sh says what each does). The same word once more? With another
+# number behind it: "look 2".
+nothing

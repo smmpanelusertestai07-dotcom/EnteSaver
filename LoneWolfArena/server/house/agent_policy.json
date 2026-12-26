@@ -1,0 +1,172 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Look",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "cloudwatch:DescribeAlarms", "cloudwatch:GetMetricStatistics", "cloudwatch:ListMetrics",
+        "cloudtrail:LookupEvents",
+        "servicequotas:Get*", "servicequotas:List*",
+        "budgets:ViewBudget",
+        "freetier:GetAccountPlanState", "freetier:GetFreeTierUsage"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PictureNumber",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-south-1::parameter/aws/service/canonical/*"
+    },
+    {
+      "Sid": "StartSmallTaggedMachine",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-south-1:*:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:InstanceType": ["t3.micro", "t3.small", "c7i-flex.large", "m7i-flex.large"],
+          "ec2:MetadataHttpTokens": "required"
+        },
+        "Null": {"aws:RequestTag/wolf-house": "false", "aws:RequestTag/wolf-house-hours": "false"}
+      }
+    },
+    {
+      "Sid": "SmallEncryptedDisk",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-south-1:*:volume/*",
+      "Condition": {
+        "StringEquals": {"ec2:VolumeType": "gp3"},
+        "NumericLessThanEquals": {"ec2:VolumeSize": "30"},
+        "Bool": {"ec2:Encrypted": "true"},
+        "Null": {"aws:RequestTag/wolf-house": "false"}
+      }
+    },
+    {
+      "Sid": "PictureOfUbuntuOrAmazon",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-south-1::image/*",
+      "Condition": {"StringEquals": {"ec2:Owner": ["099720109477", "amazon"]}}
+    },
+    {
+      "Sid": "StartNeedsNetwork",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": ["arn:aws:ec2:ap-south-1:*:subnet/*", "arn:aws:ec2:ap-south-1:*:network-interface/*"]
+    },
+    {
+      "Sid": "OnlyInOurRules",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:ap-south-1:*:security-group/*",
+      "Condition": {"Null": {"aws:ResourceTag/wolf-house": "false"}}
+    },
+    {
+      "Sid": "DiskLockOnlyThroughMachines",
+      "Effect": "Allow",
+      "Action": ["kms:CreateGrant", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncrypt*"],
+      "Resource": "arn:aws:kms:ap-south-1:*:key/*",
+      "Condition": {"StringEquals": {"kms:ViaService": "ec2.ap-south-1.amazonaws.com"}}
+    },
+    {
+      "Sid": "NewTaggedAddressAndRules",
+      "Effect": "Allow",
+      "Action": ["ec2:AllocateAddress", "ec2:CreateSecurityGroup"],
+      "Resource": ["arn:aws:ec2:ap-south-1:*:elastic-ip/*", "arn:aws:ec2:ap-south-1:*:security-group/*"],
+      "Condition": {"Null": {"aws:RequestTag/wolf-house": "false"}}
+    },
+    {
+      "Sid": "RulesNeedTheNetwork",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": "arn:aws:ec2:ap-south-1:*:vpc/*"
+    },
+    {
+      "Sid": "TagOnlyWhileMaking",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "arn:aws:ec2:ap-south-1:*:*/*",
+      "Condition": {"StringEquals": {"ec2:CreateAction": ["RunInstances", "AllocateAddress", "CreateSecurityGroup"]}}
+    },
+    {
+      "Sid": "OnlyOurOwnThings",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:StartInstances", "ec2:StopInstances", "ec2:RebootInstances", "ec2:TerminateInstances",
+        "ec2:GetConsoleOutput", "ec2:AssociateAddress", "ec2:DisassociateAddress", "ec2:ReleaseAddress",
+        "ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress", "ec2:DeleteSecurityGroup", "ec2:DeleteVolume"
+      ],
+      "Resource": "arn:aws:ec2:ap-south-1:*:*/*",
+      "Condition": {"Null": {"aws:ResourceTag/wolf-house": "false"}}
+    },
+    {
+      "Sid": "DenyOutsideMumbai",
+      "Effect": "Deny",
+      "NotAction": ["sts:GetCallerIdentity", "budgets:ViewBudget", "freetier:Get*"],
+      "Resource": "*",
+      "Condition": {"StringNotEquals": {"aws:RequestedRegion": "ap-south-1"}}
+    },
+    {
+      "Sid": "DenyOtherMachineTypes",
+      "Effect": "Deny",
+      "Action": ["ec2:RunInstances", "ec2:StartInstances"],
+      "Resource": "arn:aws:ec2:*:*:instance/*",
+      "Condition": {"StringNotEquals": {"ec2:InstanceType": ["t3.micro", "t3.small", "c7i-flex.large", "m7i-flex.large"]}}
+    },
+    {
+      "Sid": "DenyHardwareOfItsOwn",
+      "Effect": "Deny",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:*:*:instance/*",
+      "Condition": {"StringNotEquals": {"ec2:Tenancy": "default"}, "Null": {"ec2:Tenancy": "false"}}
+    },
+    {
+      "Sid": "DenyBoughtDiskSpeed",
+      "Effect": "Deny",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:*:*:volume/*",
+      "Condition": {"NumericGreaterThan": {"ec2:VolumeIops": "3000"}}
+    },
+    {
+      "Sid": "DenyBoughtDiskFlow",
+      "Effect": "Deny",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:*:*:volume/*",
+      "Condition": {"NumericGreaterThan": {"ec2:VolumeThroughput": "125"}}
+    },
+    {
+      "Sid": "DenyKeysExceptThroughMachines",
+      "Effect": "Deny",
+      "Action": "kms:*",
+      "Resource": "*",
+      "Condition": {"StringNotEquals": {"kms:ViaService": "ec2.ap-south-1.amazonaws.com"}}
+    },
+    {
+      "Sid": "DenyEveryOtherService",
+      "Effect": "Deny",
+      "NotAction": [
+        "sts:GetCallerIdentity", "ec2:*", "ssm:GetParameter", "cloudtrail:LookupEvents",
+        "cloudwatch:DescribeAlarms", "cloudwatch:GetMetricStatistics", "cloudwatch:ListMetrics",
+        "kms:CreateGrant", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncrypt*",
+        "servicequotas:Get*", "servicequotas:List*", "budgets:ViewBudget", "freetier:Get*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyByNameToo",
+      "Effect": "Deny",
+      "Action": [
+        "account:*", "organizations:*", "billing:*", "payments:*", "aws-marketplace:*", "savingsplans:*",
+        "iam:*", "sts:Assume*", "sts:GetFederationToken", "freetier:Put*", "freetier:Upgrade*",
+        "servicequotas:Request*", "servicequotas:Put*",
+        "ec2:Purchase*", "ec2:AllocateHosts", "ec2:CreateCapacityReservation*", "ec2:CreateFleet", "ec2:RequestSpot*",
+        "ec2:Modify*", "ec2:CreateNatGateway", "ec2:DisableEbsEncryptionByDefault"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

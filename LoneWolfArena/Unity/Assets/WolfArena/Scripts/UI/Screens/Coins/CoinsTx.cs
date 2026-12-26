@@ -23,9 +23,9 @@ namespace WolfArena.UI
         /// <summary>tx_filter: the chip picked ("all", "added", "matches", "withdrawals"), kept while the game runs.</summary>
         public static string Filter = "all";
 
-        static readonly Color ROW = new Color(0.08f, 0.07f, 0.085f, 0.9f);
-        static readonly Color CHIP_OFF = new Color(1f, 1f, 1f, 0.08f);
-        static readonly Color CHIP_EDGE = new Color(1f, 1f, 1f, 0.3f);
+        static readonly Color ROW = UiColor.WithAlpha(UiKit.LINE, 0.04f);
+        static readonly Color CHIP_OFF = UiColor.WithAlpha(UiKit.LINE, 0.08f);
+        static readonly Color CHIP_EDGE = UiColor.WithAlpha(UiKit.LINE, 0.2f);
         /// <summary>The ellipsis Godot's text server ends a cut line with.</summary>
         public const string ELLIPSIS = "…";
 
@@ -121,7 +121,7 @@ namespace WolfArena.UI
                 mesh.Paint(mgc);
             };
             var canvas = new Canvas2D();
-            canvas.Draw += ci => HudDraw.Text(ci, text, ci.Size * 0.5f, 20, On(b) ? UiKit.INK : UiKit.TEXT, 1, 0, "heavy");
+            canvas.Draw += ci => HudDraw.Text(ci, text, ci.Size * 0.5f, 20, On(b) ? UiKit.TEXT : UiKit.TEXT, 1, 0, "heavy");
             b.Add(canvas);
             b.Pressed += () => UiKit.Play("ui_select", -6.0);
             return b;

@@ -31,7 +31,7 @@ namespace WolfArena.App
             if (camera != null)
             {
                 camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = Palette.ClearColor;
+                camera.backgroundColor = UiKit.INK;
             }
             Document = UiRoot.Create(this);
             View = new Loading { WarmUp = StartWatch.Begin };

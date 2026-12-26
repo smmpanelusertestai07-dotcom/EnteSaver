@@ -298,8 +298,8 @@ namespace WolfArena.UI
             }
             var shade = UiKit.GradientRect(new[]
             {
-                (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
-                (FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+                (0f, new Color(0f, 0f, 0f, 0.72f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
+                (FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, UiColor.WithAlpha(UiKit.GLASS, 0.76f)),
             });
             UiKit.FullRect(shade);
             Add(shade);
@@ -501,7 +501,7 @@ namespace WolfArena.UI
         void BuildMatch(Vector2 viewport)
         {
             Backdrop(true);
-            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f) };   // the blurred art dark behind the diagram
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.46f) };   // the blurred art dark behind the diagram
             shade.pickingMode = PickingMode.Ignore;
             UiKit.FullRect(shade);
             Add(shade);
@@ -538,8 +538,8 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(arena, UiLayout.SIZE_SHRINK_BEGIN);        // (no wider than its words)
             place.AddChild(arena);
             var card = new UiPanel { name = "MatchCard" };
-            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.86f), 10, 1,
-                new Color(1f, 1f, 1f, 0.1f), 12f));
+            card.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.88f), 10, 1,
+                UiColor.WithAlpha(UiKit.LINE, 0.13f), 12f));
             UiLayout.SetCustomMinimumSize(card, new Vector2(300f, 0f));
             UiLayout.SetSizeFlagsHorizontal(card, UiLayout.SIZE_SHRINK_BEGIN);
             place.AddChild(card);
@@ -553,11 +553,11 @@ namespace WolfArena.UI
             // (Godot: the label's own "normal" box; the kit's labels draw no cut corners
             // (UiKit.SetLabelStyle), so the box is a plate under the label, MatchBadgePlate)
             var plate = new UiPanel { name = "MatchBadgePlate", pickingMode = PickingMode.Ignore };
-            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 5, 0, Color.clear, 4f));
+            plate.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TEXT, 5, 0, Color.clear, 4f));
             UiLayout.SetSizeFlagsVertical(plate, UiLayout.SIZE_SHRINK_CENTER);
             plate.AddChild(badge);
             tRow.AddChild(plate);
-            var modeL = UiKit.Label(GV.Str(page.Info["mode"]), 24, UiKit.AMBER, "heavy");
+            var modeL = UiKit.Label(GV.Str(page.Info["mode"]), 24, UiKit.TEXT, "heavy");
             modeL.name = "MatchMode";
             tRow.AddChild(modeL);
             bv.AddChild(tRow);
@@ -572,7 +572,7 @@ namespace WolfArena.UI
             foreach (var c in (List<object>)page.Info["chips"])
             {
                 var cp = new UiPanel();
-                cp.AddThemeStyleboxOverride("panel", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.1f), 4, 0, Color.clear, 8f, new string[0]));
+                cp.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.13f), 4, 0, Color.clear, 8f, new string[0]));
                 cp.style.marginRight = 4f;
                 cp.style.marginBottom = 4f;
                 cp.AddChild(UiKit.Label(GV.Str(c), 14, UiKit.TEXT, "bold"));
@@ -581,7 +581,7 @@ namespace WolfArena.UI
             bv.AddChild(chips);
             string d0 = page.Desc;
             bool said = d0.StartsWith("NO PLAYER FOUND", StringComparison.Ordinal);    // the team search found nobody: said plainly
-            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.ACCENT_LINE : UiKit.TEXT_DIM, said ? "heavy" : "semi");
+            var desc = UiKit.Label(d0, said ? 16 : 14, said ? UiKit.TEXT : UiKit.TEXT_DIM, said ? "heavy" : "semi");
             desc.name = "MatchDesc";
             desc.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(desc, new Vector2(INSIDE_W, 0f));
@@ -1026,7 +1026,7 @@ namespace WolfArena.UI
             {
                 var r = new Rect(Vector2.zero, ci.Size);
                 HudDraw.CutPlate(ci, r, CUT, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.88f));
-                HudDraw.CutEdge(ci, r, CUT, UiColor.WithAlpha(UiKit.TEXT, 0.4f), 2.0);
+                HudDraw.CutEdge(ci, r, CUT, UiColor.WithAlpha(UiKit.LINE, 0.34f), 2.0);
                 switch (topic)
                 {
                     case "wall":
@@ -1073,21 +1073,21 @@ namespace WolfArena.UI
 
             static void Callout(ICanvas2D ci, Vector2 at, Vector2 to, string text)
             {
-                DashedLine(ci, at, to, UiKit.ACCENT_LINE, 3f, 9f);
-                ci.DrawCircle(at, 5f, UiKit.ACCENT_LINE);
+                DashedLine(ci, at, to, UiKit.TEXT, 3f, 9f);
+                ci.DrawCircle(at, 5f, UiKit.TEXT);
                 bool right = to.x >= at.x;
                 HudDraw.Text(ci, text, to + new Vector2(right ? 8f : -8f, 0f), 18, UiKit.TEXT, right ? 0 : 2, 3, "heavy");
             }
 
             static readonly (float x, float y, float wide, float tall, Color c)[] Blocks =
             {
-                (0.12f, 0.15f, 0.22f, 0.1f, new Color(0.588f, 0.408f, 0.353f)), (0.6f, 0.12f, 0.1f, 0.24f, new Color(0.42f, 0.498f, 0.439f)),
-                (0.18f, 0.66f, 0.1f, 0.22f, new Color(0.561f, 0.502f, 0.412f)), (0.58f, 0.7f, 0.26f, 0.1f, new Color(0.333f, 0.412f, 0.361f)),
-                (0.42f, 0.42f, 0.14f, 0.14f, new Color(0.812f, 0.769f, 0.671f)),
+                (0.12f, 0.15f, 0.22f, 0.1f, UiColor.WithAlpha(UiKit.LINE, 0.34f)), (0.6f, 0.12f, 0.1f, 0.24f, UiColor.WithAlpha(UiKit.LINE, 0.2f)),
+                (0.18f, 0.66f, 0.1f, 0.22f, UiColor.WithAlpha(UiKit.LINE, 0.34f)), (0.58f, 0.7f, 0.26f, 0.1f, UiColor.WithAlpha(UiKit.LINE, 0.2f)),
+                (0.42f, 0.42f, 0.14f, 0.14f, UiColor.WithAlpha(UiKit.LINE, 0.62f)),
             };
 
             /// <summary>The hall's dry floor, the muddy water round it, and the foam on its edge.</summary>
-            public static readonly Color FLOOR = new Color(0.180f, 0.216f, 0.220f), WATER = new Color32(0x6A, 0x5C, 0x3A, 0xFF), FOAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
+            public static readonly Color FLOOR = UiKit.INK, WATER = new Color32(0x6A, 0x5C, 0x3A, 0xFF), FOAM = UiKit.TEXT;
             const int WAVES = 13;
             static readonly List<Vector2> wave = new List<Vector2>(128);
 
@@ -1103,7 +1103,7 @@ namespace WolfArena.UI
                 for (int i = 0; i < WAVES; i++)
                 {
                     UiKit.WavePoints(wave, floorR.x, floorR.xMax, floorR.y + floorR.height * (i + 0.5f) / WAVES, 2.5, s * 0.14f, i * 0.37);
-                    ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 1.5f, true);
+                    ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.LINE, 0.18f), 1.5f, true);
                 }
                 ci.DrawCircle(ringC, ringR, FLOOR);
                 foreach (var b in Blocks)
@@ -1164,14 +1164,14 @@ namespace WolfArena.UI
                 float g = r.y + r.height * 0.84f, tall = Mathf.Min(r.width * 0.34f, r.height * 0.5f);
                 ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), UiKit.CARD);
                 // from the left: a medkit, the fighter low behind the wall, the wall of sand bags
-                Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, HudDraw.HEAL_GREEN);
-                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE);
-                Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiKit.AMBER);
+                Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, UiKit.TEXT);
+                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, UiKit.OURS);
+                Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiColor.WithAlpha(UiKit.LINE, 0.62f));
                 // shots from the right stop on it, one at each of its lower rows
                 for (int i = 0; i < 3; i++)
                 {
                     float y = wall.y + wall.height * (0.47f + 0.22f * i);
-                    DashedLine(ci, new Vector2(r.xMax - 16f, y - 10f + i * 6f), new Vector2(wall.xMax + 5f, y), HudDraw.ORANGE, 2.5f, 10f);
+                    DashedLine(ci, new Vector2(r.xMax - 16f, y - 10f + i * 6f), new Vector2(wall.xMax + 5f, y), UiKit.THEIRS, 2.5f, 10f);
                     ci.DrawCircle(new Vector2(wall.xMax + 3f, y), 4f, UiKit.TEXT);
                 }
                 Callout(ci, new Vector2(wall.x + wall.width * 0.7f, wall.y + 6f), new Vector2(r.xMax + 30f, r.y + r.height * 0.16f), "SHIELD WALL");

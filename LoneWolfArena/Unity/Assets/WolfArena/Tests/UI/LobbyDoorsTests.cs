@@ -103,12 +103,12 @@ namespace WolfArena.UI.Tests
             Lobby view = window.Show(Make());
             window.LayOut();
             Rect card = view.Doors.worldBound;
-            Assert.That((card.x, card.y, card.width, card.height), Is.EqualTo((11f, today ? 202f : 72f, 287f, 60f)));
+            Assert.That((card.x, card.y, card.width, card.height), Is.EqualTo((11f, today ? 214f : 72f, 287f, 60f)));
             Assert.That(Seen(view.Doors.Cups), Is.EqualTo(on));
             Rect rooms = view.Doors.Rooms.worldBound;
-            Assert.That((rooms.x, rooms.xMax), Is.EqualTo((on ? 155f : 11f, 298f)));
+            Assert.That((rooms.x, rooms.xMax), Is.EqualTo((on ? 173f : 11f, 298f)));
             if (on)
-                Assert.That((view.Doors.Cups.worldBound.x, view.Doors.Cups.worldBound.xMax), Is.EqualTo((11f, 155f)), "side by side");
+                Assert.That((view.Doors.Cups.worldBound.x, view.Doors.Cups.worldBound.xMax), Is.EqualTo((11f, 173f)), "side by side");
             cups.On = !on;
             view.Doors.Follow();
             Assert.That(UiLayout.IsVisible(view.Doors.Cups), Is.EqualTo(!on), "the server's word may come later");
@@ -126,9 +126,9 @@ namespace WolfArena.UI.Tests
             Assert.That(Line(true, Cup("sign", START)), Is.EqualTo(("SIGN UP OPEN", true)));
             Assert.That(Line(false, Cup("sign", START, "", 20)), Is.EqualTo((LobbyDoors.NO_CUP, false)), "a cup with an entry is not shown there");
             Assert.That(Line(true, Cup("sign", START, "", 20)), Is.EqualTo(("SIGN UP OPEN", true)));
-            Assert.That(Line(false, Cup("sign", START + HOUR), Cup("sign", START + 2 * HOUR, "in", 20), Cup("sign", START, "in")), Is.EqualTo(("TODAY 8:00 PM", false)), "his own first");
+            Assert.That(Line(false, Cup("sign", START + HOUR), Cup("sign", START + 2 * HOUR, "in", 20), Cup("sign", START, "in")), Is.EqualTo(("8:00 PM", false)), "his own first");
             Assert.That(Line(true, Cup("run", START - DAY, "in")), Is.EqualTo(("RUNNING", false)));
-            Assert.That(Line(true, Cup("set", START + DAY), Cup("check", START + HOUR)), Is.EqualTo(("TODAY 9:00 PM", false)), "the next one");
+            Assert.That(Line(true, Cup("set", START + DAY), Cup("check", START + HOUR)), Is.EqualTo(("9:00 PM", false)), "the next one");
             Assert.That(Line(true, Cup("run", START - HOUR), Cup("paid", START - DAY), Cup("off", START)), Is.EqualTo((LobbyDoors.NO_CUP, false)));
             Assert.That(LobbyDoors.When(START, START - DAY), Is.EqualTo("SUN 8:00 PM"));
             Assert.That(LobbyDoors.When(START, START - 5 * DAY), Is.EqualTo("SUN 8:00 PM"));
@@ -138,12 +138,13 @@ namespace WolfArena.UI.Tests
         [Test]
         public void ItsWordsFitTheirDoor()
         {
-            const float ROOM = 144f - 45f - 4f;
-            foreach (string line in new[] { "SIGN UP OPEN", "TODAY 10:00 PM", "WED 10:00 PM", "WED 28 MAR", "RUNNING", "MATCHES OVER", "STARTS SOON", LobbyDoors.NO_CUP,
-                LobbyDoors.WITH_FRIENDS, "888 OPEN" })
-                Assert.That(UiKit.StringWidth("heavy", line, 17), Is.LessThanOrEqualTo(ROOM), line);
-            foreach (string word in new[] { CupsRules.TITLE, LobbyDoors.ROOMS })
-                Assert.That(UiKit.StringWidth("bold", word, 22), Is.LessThanOrEqualTo(ROOM), word);
+            const float LEFT = 162f - 45f - 4f, RIGHT = 287f - 162f - 45f - 4f;
+            foreach (string line in new[] { "SIGN UP OPEN", "10:00 PM", "MON 10:00 PM", "WED 10:00 PM", "WED 28 MAR", "MON 28 MAR", "RUNNING", LobbyDoors.OVER, "STARTS SOON", LobbyDoors.NO_CUP })
+                Assert.That(UiKit.StringWidth("heavy", line, 17), Is.LessThanOrEqualTo(LEFT), line);
+            foreach (string line in new[] { LobbyDoors.WITH_FRIENDS, "888 OPEN" })
+                Assert.That(UiKit.StringWidth("heavy", line, 17), Is.LessThanOrEqualTo(RIGHT), line);
+            Assert.That(UiKit.StringWidth("bold", CupsRules.TITLE, 22), Is.LessThanOrEqualTo(LEFT), CupsRules.TITLE);
+            Assert.That(UiKit.StringWidth("bold", LobbyDoors.ROOMS, 22), Is.LessThanOrEqualTo(RIGHT), LobbyDoors.ROOMS);
         }
 
         /// Once when the lobby opens and then once a minute, while the card is seen; an answer that did not come is asked for again sooner.
@@ -153,7 +154,7 @@ namespace WolfArena.UI.Tests
             int Asked() => cups.Asked.Count(a => a == "list");
             LobbyDoors doors = Make().Doors;
             Assert.That(Asked(), Is.EqualTo(1), "when the lobby opens");
-            Assert.That(doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "he is in the EVENING CUP");
+            Assert.That(doors.Lines.cups, Is.EqualTo("8:00 PM"), "he is in the EVENING CUP");
             for (int i = 0; i < 118; i++)
             {
                 clock.Ms += 500;
@@ -170,13 +171,13 @@ namespace WolfArena.UI.Tests
             cups.ListSaid = FakeCupsLink.No("net");
             doors.Stand(true);
             Assert.That(Asked(), Is.EqualTo(3), "and at once when it is back");
-            Assert.That(doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "what was known stays");
+            Assert.That(doors.Lines.cups, Is.EqualTo("8:00 PM"), "what was known stays");
             clock.Ms += LobbyDoors.RETRY_MS;
             doors.Follow();
             Assert.That(Asked(), Is.EqualTo(4));
             cups.ListSaid = FakeCupsLink.Cups("list");
             Lobby next = Make();
-            Assert.That(next.Doors.Lines.cups, Is.EqualTo("TODAY 8:00 PM"), "the next lobby");
+            Assert.That(next.Doors.Lines.cups, Is.EqualTo("8:00 PM"), "the next lobby");
         }
 
         /// The rooms are never asked for: the number a page with the live list showed stays for a minute after it is closed.

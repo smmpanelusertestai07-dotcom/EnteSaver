@@ -32,6 +32,7 @@ namespace WolfArena.UI.Tests
         static Dictionary<string, object> golden;
 
         SmalluiServices services;
+        GodotLetters his;               // (the panel is as wide as his words make it)
         FakeSceneFlow flow;
         GameObject host;
         HudEditor hosted;
@@ -57,6 +58,7 @@ namespace WolfArena.UI.Tests
         public void RegisterTheServices()
         {
             services = new SmalluiServices();
+            his = GodotLetters.InPlace();
             flow = new FakeSceneFlow();
             Services.Register<ISceneFlow>(flow);
             Services.Register<IPlatform>(new FakePlatform { RefreshRate = 60f });
@@ -101,6 +103,7 @@ namespace WolfArena.UI.Tests
             ((GDict)HudLayout.DEFAULTS["medkit"])["x"] = medkitWas;
             HudLayout.MOVED["medkit"] = medkitMovedWas;
             LobbyHooks.ResetForTests();
+            his.Dispose();
             services.Dispose();
         }
 
@@ -753,7 +756,7 @@ namespace WolfArena.UI.Tests
         HudEditor Host(Vector2 canvas)
         {
             host = new GameObject("HudEditorTests");
-            var doc = UiRoot.Create(host.transform, services.Fonts);
+            var doc = UiRoot.Create(host.transform, his);
             godotScreen = UiCompositor.MakeTarget((int)canvas.x, (int)canvas.y);
             Assert.That(godotScreen, Is.Not.Null,
                 "UiCompositor.MakeTarget made no " + canvas.x + " x " + canvas.y + " texture for Godot's window (RenderTexture.Create failed)");
@@ -969,10 +972,9 @@ namespace WolfArena.UI.Tests
             public bool ResultWon() => false;
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
+                IReadOnlyDictionary<string, int> cooldown = null) { }
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) { }
 
             public void CloseWeaponPick() { }
             public string WeaponPicking() => "";

@@ -73,7 +73,7 @@ namespace WolfArena.UI
             close.name = "RoomsClose";
             title.name = "RoomsTitle";
             UiKit.Ellipsis(title);
-            noteLabel = UiKit.Label("", 20, UiKit.ACCENT, "bold");
+            noteLabel = UiKit.Label("", 20, UiKit.TEXT, "bold");
             noteLabel.name = "RoomsNote";
             noteLabel.style.whiteSpace = WhiteSpace.Normal;         // (a room option's help is a sentence)
             Hear();

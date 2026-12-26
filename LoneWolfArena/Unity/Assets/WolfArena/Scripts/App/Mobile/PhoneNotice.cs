@@ -37,8 +37,8 @@ namespace WolfArena.App
         const float RefWidth = 1280f;     // project.godot window/size/viewport_width
         const float RefHeight = 720f;     // project.godot window/size/viewport_height
         const float EDGE = 2f;            // UI.chamfer(..., 12, 2, ...): the edge's width
-        static readonly Color PlateColor = new Color(0.05f, 0.05f, 0.045f, 0.94f);   // toast(): UI.chamfer's colour
-        static readonly Color EdgeColor = new Color(Palette.Accent.r, Palette.Accent.g, Palette.Accent.b, 0.9f);
+        static readonly Color PlateColor = UiColor.WithAlpha(UiKit.GLASS, 0.94f);   // toast(): UI.chamfer's colour
+        static readonly Color EdgeColor = new Color(UiKit.LINE.r, UiKit.LINE.g, UiKit.LINE.b, 0.9f);
 
         static PhoneNotice instance;
 
@@ -208,7 +208,7 @@ namespace WolfArena.App
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = TEXT_MIN_SIZE;
             label.resizeTextMaxSize = TEXT_SIZE;
-            label.color = Palette.Text;
+            label.color = UiKit.TEXT;
             label.alignment = TextAnchor.MiddleCenter;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Truncate;

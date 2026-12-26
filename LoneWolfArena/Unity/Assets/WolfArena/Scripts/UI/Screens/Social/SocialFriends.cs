@@ -127,7 +127,7 @@ namespace WolfArena.UI
                 UiLayout.SetMouseFilter(head, UiLayout.MOUSE_FILTER_PASS);
                 v.AddChild(head);
             }
-            netStatus = UiKit.Label("", 20, UiKit.ACCENT, "bold");
+            netStatus = UiKit.Label("", 20, UiKit.TEXT, "bold");
             netStatus.name = "NetStatus";
             netStatus.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(netStatus);
@@ -271,7 +271,7 @@ namespace WolfArena.UI
             {
                 if (heading)
                 {
-                    var onlineHead = UiKit.Label(netStatus.text, 20, UiKit.ACCENT, "bold");
+                    var onlineHead = UiKit.Label(netStatus.text, 20, UiKit.TEXT, "bold");
                     onlineHead.name = "OnlineHead";
                     netList.AddChild(onlineHead);
                 }

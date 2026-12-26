@@ -10,7 +10,7 @@ picture goes in; the letters are the game's own fonts (Resources/Fonts, SIL Open
 
 The names and what they are:
   sandbags      512 x 512    the shield wall's jute bags in running bond, 2 bags x 4 rows a tile (1.24 m x 0.96 m); it repeats
-                             both ways, its light from above is painted in, one bag in three has the faded green stripe jute
+                             both ways, its light from above is painted in, one bag in three has the faded blue stripe jute
                              sacks are woven with
   hazard_stripes 1024 x 256  river gauge boards lying on their side: 4 m along, a board each half metre across (the picture is a
                              metre high); a dark block every 20 cm, a bar each half metre, the metres' numbers, one red mark, the
@@ -19,16 +19,19 @@ The names and what they are:
                              arrow (the way out of a start), SAFE; see-through around them
   floor_hatch   1024 x 512   left: the frame painted round a place on the floor, with a mark every sixteenth, worn by feet and
                              wheels, see-through inside. Right: the hall's number, a 9, brushed on by hand, 470 pixels high
-  floor_way     512 x 256    a length of the ways painted on the floor, 4.6 m along and 1.8 m across: river green with an old cream line
+  floor_way     512 x 256    a length of the ways painted on the floor, 4.6 m along and 1.8 m across: harbour blue with a white line
                              along each side, thin where the trolleys roll, chipped at its ends, the bare floor in its holes
-  window_view   1024 x 128   what lies outside the hall's windows: 18 m of the far bank and the river after rain, three wall
-                             bays with three windows each; it goes on from its right edge to its left
+  window_view   1024 x 128   what lies outside the hall's windows: 18 m of the harbour on a sunny day after rain, white clouds over a blue
+                             sea, the white town with its red roofs and palms, three wall bays with three windows each; it goes on
+                             from its right edge to its left
+  roof_sky      1024 x 512   the hall's glass roof from below: 24 m along the hall and 12 m up the slope, the blue sky and its white clouds
+                             behind white glazing bars, a white painted sheet over each truss. It repeats both ways
   muzzle_flash  256 x 256    a shot's fire, 2 x 2 of 128: four single bursts, each of its own fat rays and with one long tongue to the
                              right; nearly white over half their width, marigold round it, vermilion at the edge, a soft light in the
                              air round them (the game shows one of them a shot, its tongue along the barrel)
 
-The colours are the style's: clay 8F8069, river green 6B7F70, old cream CFC4AB, slate 6E787C, brick 96685A, bottle green
-55695C; loud are only flood teal 0FA69B and vermilion E8452C."""
+The colours are the style's, a harbour town on a sunny day: warm white F2EEE2, harbour blue 2F6FA8, sky blue 8FB9D8, brick B4543F,
+wood; nothing is green but the palms outside, and small red marks are vermilion E8452C."""
 import argparse
 import os
 import sys
@@ -40,9 +43,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RESOURCES = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "WolfArena", "Resources"))
 TEXTURES = os.path.join(RESOURCES, "Art", "Textures")
 
-CLAY, RIVER, CREAM, SLATE = (143, 128, 105), (107, 127, 112), (207, 196, 171), (110, 120, 124)
-BRICK, BOTTLE = (150, 104, 90), (85, 105, 92)
-TEAL, VERMILION, INK = (15, 166, 155), (232, 69, 44), (14, 35, 41)
+CLAY, CREAM = (143, 128, 105), (207, 196, 171)          # the jute bags' and the old marks' own
+WHITE, BLUE, SKY, BRICK = (242, 238, 226), (47, 111, 168), (143, 185, 216), (180, 84, 63)
+VERMILION, INK = (232, 69, 44), (14, 35, 41)
 MARIGOLD, HOT = (240, 162, 28), (255, 246, 220)      # a shot's fire alone
 
 
@@ -121,12 +124,12 @@ def sandbags(size=512, rows=4, per_row=2, seed=27):
     weave = 1.0 + 0.085 * (over - 0.64) * 2.0 + 0.030 * slub
     colour = colour * weave[..., None]
 
-    # the woven stripes of some sacks: two faded green lines along the bag
+    # the woven stripes of some sacks: two faded blue lines along the bag
     straight = ((y + 0.35 * wave_y) / bag_h - np.floor(py / bag_h)) * 2.0 - 1.0
     line = np.maximum(smooth(0.062, 0.040, np.abs(straight + 0.24)), smooth(0.062, 0.040, np.abs(straight + 0.06)))
     fade = np.clip(0.60 + 0.16 * noise(size, size, 1.0, rng, low=6, high=60), 0.0, 0.85)
     line = line * fade * np.isin(bag, (1, 4, 6)) * smooth(0.99, 0.93, np.abs(u))
-    colour = colour * (1.0 - line[..., None]) + rgb(BOTTLE) * 1.06 * weave[..., None] * line[..., None]
+    colour = colour * (1.0 - line[..., None]) + rgb(BLUE) * 1.06 * weave[..., None] * line[..., None]
 
     # the sewn end: a seam across the bag near its right end and its stitches
     seam_at = 0.80 + 0.012 * noise(size, size, 1.4, rng, low=3, high=20)
@@ -150,8 +153,12 @@ def sandbags(size=512, rows=4, per_row=2, seed=27):
 
 # ---------------------------------------------------------------- the river gauge, the enamel plates, the places on the floor
 
+PAINTED = os.path.normpath(os.path.join(HERE, "..", "..", "..", "assets", "fonts"))
+
+
 def letters(font, size):
-    return ImageFont.truetype(os.path.join(RESOURCES, "Fonts", font + ".ttf"), size)
+    """The letters painted in the world (gauge boards, plates, wall numbers) are the first game's, not the pages'."""
+    return ImageFont.truetype(os.path.join(PAINTED, font + ".ttf"), size)
 
 
 def worn(im, rng, much, under=(118, 112, 101), grain=0.05):
@@ -169,7 +176,7 @@ def worn(im, rng, much, under=(118, 112, 101), grain=0.05):
 def hazard_stripes(w=1024, h=256, seed=5):
     """River gauge boards on their side, 256 pixels a metre: two of half a metre, one under the other."""
     m, board = w / 4.0, h // 2
-    im = Image.new("RGB", (w, board), CREAM)
+    im = Image.new("RGB", (w, board), WHITE)
     d = ImageDraw.Draw(im)
     for k in range(20):
         d.rectangle((round(k * 0.2 * m), 0, round((k * 0.2 + 0.1) * m) - 1, round(0.10 * m)), fill=INK)      # the blocks along its edge
@@ -184,7 +191,7 @@ def hazard_stripes(w=1024, h=256, seed=5):
     both = Image.new("RGB", (w, h))
     both.paste(im, (0, 0))
     both.paste(im, (0, board))
-    return worn(both, np.random.default_rng(seed), 0.42).convert("RGB")
+    return worn(both, np.random.default_rng(seed), 0.20, under=(150, 158, 164)).convert("RGB")
 
 
 def plate(size, box, corner, fill, edge, rivets=True):
@@ -204,9 +211,10 @@ def plate(size, box, corner, fill, edge, rivets=True):
 
 
 def signs(cell=256, seed=8):
-    """The plates' sheet: big plain letters and numbers, no slanted plate, no warning triangle."""
+    """The plates' sheet: big plain letters and numbers, no slanted plate, no warning triangle. A is the blue end of the hall and B the
+    brick one; the way out is a white plate with a blue arrow."""
     rng = np.random.default_rng(seed)
-    green, light = (58, 80, 69), (226, 217, 194)
+    light, blue, brick = WHITE, (44, 98, 152), (170, 74, 56)
     whole = (12, 12, cell - 12, cell - 12)
 
     def word(im, text, font, size, colour, dy=0.0):
@@ -229,22 +237,22 @@ def signs(cell=256, seed=8):
         y = 27 + k * 23
         d.rectangle((92 if k % 2 == 0 else 128, y, 128 if k % 2 == 0 else 164, y + 22), fill=INK + (255,))
     d.rectangle((92, 92, 164, 102), fill=VERMILION + (255,))
-    cells = [word(plate(cell, whole, 26, green, light), "A", "ui_bold", 236, light, 2),
-             word(plate(cell, whole, 26, green, light), "B", "ui_bold", 236, light, 2),
+    cells = [word(plate(cell, whole, 26, blue, light), "A", "ui_bold", 236, light, 2),
+             word(plate(cell, whole, 26, brick, light), "B", "ui_bold", 236, light, 2),
              word(plate(cell, whole, 26, light, INK), "1", "number", 268, INK, 14),
              word(plate(cell, whole, 26, light, INK), "2", "number", 268, INK, 14),
              board,
              arrow(Image.new("RGBA", (cell, cell), light + (0,)), light, 18, 238, 66, 24, 88),
-             arrow(plate(cell, (12, 52, 244, 204), 24, green, light), light, 48, 208, 44, 15, 62),
-             word(plate(cell, (8, 62, 248, 194), 22, (12, 122, 113), light, rivets=False), "SAFE", "ui_bold", 98, light, 2)]
+             arrow(plate(cell, (12, 52, 244, 204), 24, light, blue), blue, 48, 208, 44, 15, 62),
+             word(plate(cell, (8, 62, 248, 194), 22, blue, light, rivets=False), "SAFE", "ui_bold", 98, light, 2)]
     sheet = Image.new("RGBA", (cell * 4, cell * 2), light + (0,))
     for i, c in enumerate(cells):
-        sheet.paste(worn(c, rng, 0.30), (i % 4 * cell, i // 4 * cell))
+        sheet.paste(worn(c, rng, 0.12, under=(150, 158, 164)), (i % 4 * cell, i // 4 * cell))
     return sheet
 
 
 def floor_hatch(size=512, seed=11):
-    """An old cream frame on the floor, a mark every sixteenth and a longer one every quarter, an angle in each corner; nothing
+    """A white frame on the floor, a mark every sixteenth and a longer one every quarter, an angle in each corner; nothing
     slanted."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:size, 0:size].astype(float) + 0.5
@@ -261,7 +269,7 @@ def floor_hatch(size=512, seed=11):
     gone = smooth(0.55, 1.25, noise(size, size, 1.4, rng, low=3, high=90) + 0.5 * noise(size, size, 0.6, rng, low=30))
     a = a * (1.0 - 0.94 * gone) * (0.90 + 0.05 * noise(size, size, 0.8, rng, low=8))
     out = np.empty((size, size * 2, 4))
-    out[..., :3] = rgb(CREAM) * 1.02
+    out[..., :3] = rgb(WHITE)
     out[:, :size, 3] = np.clip(a, 0.0, 0.94)
     number, tone = painted_number("9", size)
     out[:, size:, :3] *= tone[..., None]
@@ -283,15 +291,15 @@ def floor_way(w=512, h=256, seed=23):
     gone = smooth(1.30, 2.05, big + 0.45 * fine + 0.55 * wheels)
     much = (0.88 + 0.03 * hairs + 0.04 * fine - 0.10 * wheels) * (1.0 - 0.93 * gone)
     much *= smooth(0.0, 0.016, side + 0.004 * fine) * smooth(0.0, 0.05, end - 0.09 - 0.045 * big - 0.02 * fine)
-    paint = rgb(RIVER) * (1.0 + 0.035 * hairs + 0.05 * noise(h, w, 1.8, rng, low=1, high=10) + 0.07 * wheels)[..., None]
+    paint = rgb((104, 151, 190)) * (1.0 + 0.035 * hairs + 0.05 * noise(h, w, 1.8, rng, low=1, high=10) + 0.07 * wheels)[..., None]
     out = np.empty((h, w, 4))
-    out[..., :3] = paint + (rgb(CREAM) * (1.0 + 0.03 * hairs)[..., None] - paint) * line[..., None]
+    out[..., :3] = paint + (rgb(WHITE) * (1.0 + 0.03 * hairs)[..., None] - paint) * line[..., None]
     out[..., 3] = np.clip(much, 0.0, 0.95)
     return picture(out)
 
 
 def painted_number(text, size, high=470, seed=9):
-    """A number painted on sheet metal with a wide brush: how much paint there is (0..1), and how light it is. In the old cream:
+    """A number painted on sheet metal with a wide brush: how much paint there is (0..1), and how light it is. In the marks' white:
     the wall's own paint colour is the game's (MapStyle.NumberPaint)."""
     rng = np.random.default_rng(seed)
     font = letters("ui_bold", 1000)
@@ -337,46 +345,74 @@ def palm(d, x, foot, top, lean, crown, colour, rng, scale):
     d.ellipse([(cx - crown * 0.10) * k, (cy - crown * 0.04) * k, (cx + crown * 0.10) * k, (cy + crown * 0.14) * k], fill=colour)
 
 
+def heaps(d, x, foot, wide, high, rng):
+    """One white heap of a cloud on `d`, a mask: round puffs on a flat foot, highest in its middle."""
+    for _ in range(int(16 + wide / 5)):
+        o = rng.uniform(-1.0, 1.0)
+        size = high * rng.uniform(0.16, 0.34) * (1.15 - 0.5 * abs(o))
+        cx, cy = x + o * wide * 0.5, foot - size * 0.5 - rng.uniform(0.0, 1.0) * max(high - 2.0 * size, 0.0) * (1.0 - abs(o) ** 1.6)
+        d.ellipse((cx - size * 1.25, cy - size, cx + size * 1.25, min(cy + size, foot)), fill=255)
+
+
 def window_view(w=1024, h=128, seed=11):
-    """An evening after rain: blue between the clouds, their cream edges, the far bank green with its palms, the river. It is far
-    away and behind wet glass: nothing in it is as bright as a lamp, and the blue is the one cool colour on the hall's walls."""
+    """The harbour on a sunny day after rain: a clear blue sky with white clouds, a blue sea with a white line of light, the town on its
+    headland, white with red roofs, and palms before it. The lightest thing on the hall's walls, never glaring."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:h, 0:w].astype(float) + 0.5
-    up = 1.0 - y / h                                                 # 0 at the sill, 1 at the window's top
-    bank = 0.30                                                      # where the sky begins
-    sky = np.clip((up - bank) / (1.0 - bank), 0.0, 1.0)
-    top, middle, low = rgb((99, 146, 182)), rgb((137, 174, 194)), rgb((236, 222, 190))
-    colour = low + (middle - low) * smooth(0.0, 0.40, sky)[..., None] + (top - middle) * smooth(0.35, 1.0, sky)[..., None]
-    clouds = 0.72 * noise(h, w, 1.75, rng, low=2, high=60, stretch=(1.0, 0.30)) + 0.55 * noise(h, w, 1.9, rng, low=5, high=60, stretch=(1.0, 0.8))
-    colour *= (1.0 + 0.045 * clouds * smooth(0.02, 0.5, sky))[..., None]
-    lit = smooth(0.15, 1.7, clouds) * smooth(0.0, 0.25, sky)
-    colour += (rgb((240, 235, 221)) - colour) * (0.78 * lit)[..., None]
-    # rain hangs under the clouds here and there, in slanting veils
-    veil = noise(h, w, 1.6, rng, low=2, high=26, stretch=(1.0, 6.0))
-    colour *= (1.0 - 0.045 * smooth(0.2, 1.6, np.roll(veil, 3, 1)) * smooth(0.1, 0.5, sky))[..., None]
+    up, k = 1.0 - y / h, 4                                           # 0 at the sill, 1 at the window's top
+    sea = 0.26                                                       # where the sky begins
+    sky = np.clip((up - sea) / (1.0 - sea), 0.0, 1.0)[..., None]
+    top, middle, low = rgb((62, 142, 212)), rgb((122, 187, 233)), rgb((206, 230, 243))
+    colour = low + (middle - low) * smooth(0.0, 0.42, sky) + (top - middle) * smooth(0.35, 1.0, sky)
 
-    # the river: the sky again, darker, with the low light lying on it
-    water = up < bank * 0.52
-    deep = rgb((118, 152, 156)) + (rgb((186, 202, 190)) - rgb((118, 152, 156))) * smooth(0.0, 1.0, up / (bank * 0.52))[..., None]
-    ripple = noise(h, w, 1.2, rng, low=3, high=80, stretch=(1.0, 0.16))
-    deep *= (1.0 + 0.050 * ripple)[..., None]
+    def drawn(paint):
+        im = Image.new("L", (w * k, h * k), 0)
+        paint(ImageDraw.Draw(im))
+        return np.asarray(im.resize((w, h), Image.LANCZOS)).astype(float) / 255.0
+
+    def turns(at, wide):                                             # what goes over the picture's edge goes on at the other one
+        return [t for t in (-w, 0, w) if at + t + wide > 0 and at + t - wide < w]
+
+    for at, foot, wide, high in ((40, 74, 150, 40), (215, 88, 110, 20), (330, 52, 170, 44), (505, 80, 130, 30), (640, 60, 180, 46),
+                                 (800, 86, 120, 22), (905, 48, 140, 36)):
+        mask = drawn(lambda d: [heaps(d, (at + t) * k, foot * k, wide * k, high * k, np.random.default_rng(seed * 100 + at)) for t in turns(at, wide)])
+        lift = np.clip((foot - y) / high, 0.0, 1.0)[..., None]
+        white = rgb((188, 212, 232)) + (rgb((250, 251, 250)) - rgb((188, 212, 232))) * smooth(0.02, 0.5, lift)
+        colour += (white - colour) * (0.95 * mask)[..., None]
+
+    # the sea, darker towards the window, with the light on its waves
+    water = up < sea
+    deep = rgb((44, 118, 178)) + (rgb((104, 172, 214)) - rgb((44, 118, 178))) * smooth(0.0, 1.0, up / sea)[..., None]
+    ripple = noise(h, w, 1.1, rng, low=3, high=90, stretch=(1.0, 0.14))
+    deep = deep * (1.0 + 0.05 * ripple)[..., None] + 0.16 * smooth(1.2, 2.4, ripple)[..., None]
     colour = np.where(water[..., None], deep, colour)
 
-    # the far bank: a band of trees, further ones paler
-    def ridge(amount, low_, high_):
-        r = noise(4, w, 1.5, rng, low=low_, high=high_)[0]
-        return amount * r
-    for base, rough, tone in ((bank + 0.035, ridge(0.016, 2, 18), (133, 163, 168)), (bank - 0.02, ridge(0.022, 3, 44), (95, 130, 114))):
-        line = base + rough
-        soft = 1.0 / h
-        cover = smooth(line + soft, line - soft, up) * (up > bank * 0.52)
-        colour += (rgb(tone) - colour) * cover[..., None]
+    # the headland across the water, pale with the air before it, then the town on its shore
+    r = noise(4, w, 1.5, rng, low=2, high=14)[0]
+    hill = sea + 0.10 + 0.045 * r
+    colour += (rgb((134, 176, 206)) - colour) * (smooth(hill + 0.012, hill - 0.012, up) * (up > sea))[..., None]
+    walls, roofs, panes = (Image.new("L", (w * k, h * k), 0) for _ in range(3))
+    dw, dr, dp = ImageDraw.Draw(walls), ImageDraw.Draw(roofs), ImageDraw.Draw(panes)
+    base, at = h * (1.0 - sea) + 1.0, 0.0
+    while at < w - 8:
+        wide, high = rng.uniform(9.0, 20.0), rng.uniform(5.0, 13.0)
+        wide = min(wide, w - at)
+        if rng.uniform() < 0.80:
+            dw.rectangle((at * k, (base - high) * k, (at + wide) * k, base * k), fill=255)
+            dr.polygon([(q * k, v * k) for q, v in ((at - 0.8, base - high), (at + wide + 0.8, base - high), (at + wide - 2.0, base - high - 3.2),
+                                                    (at + 2.0, base - high - 3.2))], fill=255)
+            for q in np.arange(at + 2.0, at + wide - 2.0, 3.6):
+                for v in np.arange(base - high + 2.0, base - 2.5, 4.0):
+                    dp.rectangle((q * k, v * k, (q + 1.4) * k, (v + 1.9) * k), fill=255)
+        at += wide + rng.uniform(0.0, 5.0)
+    for im, tone in ((walls, (244, 240, 230)), (roofs, (206, 104, 78)), (panes, (118, 152, 180))):
+        a = np.asarray(im.resize((w, h), Image.LANCZOS)).astype(float) / 255.0
+        colour += (rgb(tone) - colour) * (0.92 * a)[..., None]
     picture_ = picture(colour)
 
     # the palms, drawn at four times the size (three turns of the picture, so that they go over its edge)
-    k = 4
-    for tone, crown, tops, places in (((112, 145, 136), 11.0, (0.50, 0.62), (70, 205, 238, 392, 520, 662, 700, 850, 985)),
-                                      ((58, 86, 74), 19.0, (0.58, 0.82), (128, 168, 452, 590, 768, 812))):
+    for tone, crown, tops, places in (((104, 150, 128), 9.0, (0.42, 0.52), (70, 238, 392, 520, 700, 985)),
+                                      ((52, 112, 78), 17.0, (0.56, 0.78), (128, 168, 590, 812))):
         mask = Image.new("L", (w * k, h * k), 0)
         d = ImageDraw.Draw(mask)
         for x0 in places:
@@ -384,7 +420,7 @@ def window_view(w=1024, h=128, seed=11):
             top_ = h * (1.0 - r.uniform(*tops))
             lean = r.uniform(-14.0, 14.0)
             for turn in (-w, 0, w):
-                palm(d, x0 + turn, h * (1.0 - bank * 0.6), top_, lean, crown * np.random.default_rng(x0).uniform(0.85, 1.15), 255,
+                palm(d, x0 + turn, h * (1.0 - sea * 0.9), top_, lean, crown * np.random.default_rng(x0).uniform(0.85, 1.15), 255,
                      np.random.default_rng(seed * 77 + x0), k)
         mask = np.asarray(mask.resize((w, h), Image.LANCZOS)).astype(float) / 255.0
         a = np.asarray(picture_).astype(float) / 255.0
@@ -393,6 +429,35 @@ def window_view(w=1024, h=128, seed=11):
     return picture_
 
 
+def roof_sky(w=1024, h=512, seed=17):
+    """The glass roof from below: 24 m along the hall and 12 m up its slope. The sky and its clouds are far away and soft; before them stand
+    the white bars that hold the panes, few of them, so that the roof is calm behind the trusses: one half way between two trusses and one
+    each four metres up; and over each truss, every six metres, lies a sheet of white painted metal."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(float) + 0.5
+    along, up = x / w * 24.0, y / h * 12.0                            # metres
+    big, puffs = noise(h, w, 1.9, rng, low=2, high=14, stretch=(1.0, 1.6)), noise(h, w, 1.55, rng, low=5, high=60, stretch=(1.0, 1.6))
+    thick = 0.80 * big + 0.42 * puffs
+    cover = smooth(0.20, 0.95, thick)
+    lit = np.clip(0.80 + 0.30 * (np.roll(thick, (-7, 9), (0, 1)) - thick) - 0.10 * smooth(1.2, 2.6, thick), 0.0, 1.0)      # the sun's side
+    veil = 0.16 * smooth(-0.6, 1.2, noise(h, w, 1.7, rng, low=2, high=40, stretch=(0.5, 2.0)))
+    colour = rgb((74, 150, 214)) + (rgb((140, 198, 236)) - rgb((74, 150, 214))) * veil[..., None] * 2.0
+    white = rgb((178, 204, 226)) + (rgb((248, 250, 251)) - rgb((178, 204, 226))) * smooth(0.55, 0.95, lit)[..., None]
+    colour += (white - colour) * (0.94 * cover)[..., None]
+
+    def from_line(at, step):
+        return np.abs((at / step - np.floor(at / step + 0.5)) * step)
+
+    # each bar has a lit edge and a shaded one
+    for at, step, half in ((along, 3.0, 0.05), (up, 4.0, 0.07)):
+        away = from_line(at, step)
+        bar = smooth(half + 0.018, half - 0.004, away)
+        tone = np.where((at / step - np.floor(at / step + 0.5)) > 0, 0.80, 0.93)
+        colour += (rgb((236, 243, 248)) * tone[..., None] - colour) * bar[..., None]
+    sheet = smooth(0.76, 0.74, from_line(along - 3.0, 6.0))
+    ribs = 0.90 + 0.05 * np.cos(along / 0.25 * 2.0 * np.pi) + 0.012 * noise(h, w, 1.4, rng, low=2, high=40)
+    colour += (rgb((226, 234, 240)) * ribs[..., None] - colour) * sheet[..., None]
+    return picture(colour)
 
 
 def muzzle_flash(cell=128, seed=31, fine=4):
@@ -441,7 +506,7 @@ def muzzle_flash(cell=128, seed=31, fine=4):
     return out
 
 
-PICTURES = {"window_view": window_view, "sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch,
+PICTURES = {"window_view": window_view, "roof_sky": roof_sky, "sandbags": sandbags, "hazard_stripes": hazard_stripes, "signs": signs, "floor_hatch": floor_hatch,
             "floor_way": floor_way, "muzzle_flash": muzzle_flash}
 
 

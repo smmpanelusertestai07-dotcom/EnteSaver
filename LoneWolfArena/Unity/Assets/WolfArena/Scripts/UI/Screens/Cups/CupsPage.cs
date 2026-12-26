@@ -696,11 +696,11 @@ namespace WolfArena.UI
             CupLine line = CupsRules.StateOf(View, at, looking);
             CupAct a = CupsRules.ActOf(View, at, looking);
             head.text = line.Head;
-            head.style.color = line.Mood > 0 ? UiKit.ACCENT_LINE : UiKit.TEXT;
+            head.style.color = line.Mood > 0 ? UiKit.TEXT : UiKit.TEXT;
             UiLayout.SetVisible(head, !type);
             UiLayout.SetVisible(field, type);
             sub.text = note.Length != 0 ? note : type ? "" : line.Sub;
-            sub.style.color = note.Length == 0 ? UiKit.TEXT_DIM : good ? UiKit.ACCENT_LINE : UiKit.BAD;
+            sub.style.color = note.Length == 0 ? UiKit.TEXT_DIM : good ? UiKit.TEXT : UiKit.BAD;
             UiLayout.SetVisible(sub, sub.text.Length != 0);
             // (the table or the tree is open already: a button to it would do nothing)
             UiLayout.SetVisible(act, type || (a != CupAct.None && !(a == CupAct.See && Tab == WHO)));

@@ -65,7 +65,7 @@ namespace WolfArena.UI
             chatRow.style.flexDirection = FlexDirection.Row;
             chatRow.style.paddingLeft = 2f;         // (the outline's left edge)
             chatClip.Add(chatRow);
-            ChatTag = UiKit.Ellipsis(UiKit.Label("", LobbyChatRules.TAG_SIZE, UiKit.ACCENT_LINE, "heavy"));
+            ChatTag = UiKit.Ellipsis(UiKit.Label("", LobbyChatRules.TAG_SIZE, UiKit.TEXT, "heavy"));
             ChatTag.name = "ChatTag";
             ChatTag.style.flexShrink = 0f;
             ChatTag.style.maxWidth = LobbyChatRules.TAG_MAX;
@@ -100,8 +100,8 @@ namespace WolfArena.UI
             Vector2 size = ci.Size;
             var r = new Rect(0f, (size.y - LobbyChatRules.ICON_H) * 0.5f, LobbyChatRules.ICON_W, LobbyChatRules.ICON_H);
             Color a = UiKit.ACCENT;
-            ci.DrawRect(r, hot ? new Color(a.r, a.g, a.b, 0.35f) : new Color(0f, 0f, 0f, 0.62f));
-            ci.DrawRect(r, new Color(1f, 1f, 1f, 0.22f), false, 1f);
+            ci.DrawRect(r, hot ? new Color(a.r, a.g, a.b, 0.35f) : UiColor.WithAlpha(UiKit.GLASS, 0.62f));
+            ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.22f), false, 1f);
             // our speech bubble: a rounded box with a tail and three dots
             var bubble = new Rect(r.position + new Vector2(11f, 9f), new Vector2(30f, 21f));
             ci.DrawRect(bubble, UiKit.TEXT);
@@ -111,14 +111,14 @@ namespace WolfArena.UI
             ci.DrawColoredPolygon(chatTail, UiKit.TEXT);
             for (int i = 0; i < 3; i++)
                 ci.DrawCircle(bubble.position + new Vector2(8f + i * 7f, bubble.height * 0.5f), 2.2f, UiKit.INK);
-            ci.DrawRect(new Rect(58f, size.y * 0.5f - 12f, 2f, 24f), new Color(1f, 1f, 1f, 0.5f));
+            ci.DrawRect(new Rect(58f, size.y * 0.5f - 12f, 2f, 24f), UiColor.WithAlpha(UiKit.LINE, 0.5f));
             long n = ChatUnread();
             if (n > 0)
             {
-                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.DANGER_FILL);
+                ci.DrawCircle(r.position + new Vector2(48f, 4f), 9f, UiKit.DOT);
                 // str(mini(n, 9)): an int's text ("3"; GStr.Num would write a float's "3.0")
                 ci.DrawString("bold", r.position + new Vector2(39f, 9f), GStr.Format("%d", LobbyChatRules.Badge(n)),
-                    HAlign.Center, 18f, 13, Color.white);
+                    HAlign.Center, 18f, 13, UiKit.TEXT);
             }
         }
 
@@ -224,7 +224,7 @@ namespace WolfArena.UI
             chatTagged = tag;
             ChatTicker.text = text;
             ChatTag.text = tag;
-            ChatTag.style.color = string.Equals(tag, "ROOM", StringComparison.Ordinal) ? UiKit.GOLD : UiKit.ACCENT_LINE;
+            ChatTag.style.color = string.Equals(tag, "ROOM", StringComparison.Ordinal) ? UiKit.TEXT : UiKit.TEXT;
             UiLayout.SetVisible(ChatTag, tag.Length != 0);
         }
 
@@ -255,10 +255,10 @@ namespace WolfArena.UI
         void BuildAddButton(VisualElement root)
         {
             dock = new UiPanel { name = "FriendDock", pickingMode = PickingMode.Ignore };
-            dock.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.INK, 0.78f), 8, 1, UiColor.WithAlpha(UiKit.TEXT, 0.22f), 0f,
+            dock.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.78f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.22f), 0f,
                 new[] { "tl", "bl" }));
             root.Add(dock);
-            dockLine = new UiColorRect { name = "FriendDockLine", Color = UiColor.WithAlpha(UiKit.TEXT, 0.14f), pickingMode = PickingMode.Ignore };
+            dockLine = new UiColorRect { name = "FriendDockLine", Color = UiColor.WithAlpha(UiKit.LINE, 0.14f), pickingMode = PickingMode.Ignore };
             root.Add(dockLine);
             UiKit.Anchor(dockLine, 1f, 0.5f, 1f, 0.5f, 10f - LobbyChatRules.DOCK_W, LobbyChatRules.ADD_BOTTOM - 0.5f, -10f, LobbyChatRules.ADD_BOTTOM + 0.5f);
             FitDock(true, false);
@@ -297,7 +297,7 @@ namespace WolfArena.UI
                 new Vector2(LobbyChatRules.ADD_ICON, LobbyChatRules.ADD_ICON), col);
             var at = new Vector2(0f, LobbyChatRules.ADD_CAPTION_Y);
             ci.DrawStringOutline("heavy", at, LobbyChatRules.ADD_CAPTION, HAlign.Center, size.x, LobbyChatRules.ADD_CAPTION_SIZE,
-                LobbyChatRules.ADD_CAPTION_OUTLINE, new Color(0f, 0f, 0f, 0.6f));
+                LobbyChatRules.ADD_CAPTION_OUTLINE, UiColor.WithAlpha(UiKit.GLASS, 0.6f));
             ci.DrawString("heavy", at, LobbyChatRules.ADD_CAPTION, HAlign.Center, size.x, LobbyChatRules.ADD_CAPTION_SIZE, col);
         }
 

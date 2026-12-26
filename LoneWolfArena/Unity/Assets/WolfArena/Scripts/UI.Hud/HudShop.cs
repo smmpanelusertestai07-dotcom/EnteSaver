@@ -458,13 +458,13 @@ namespace WolfArena.UI.Hud
             if (m == null)
                 return;
             float k = s.y / H;
-            ci.DrawRect(new Rect(Vector2.zero, s), UiKit.PAGE_BOTTOM);         // (nothing of the match's screen between the cards)
+            ci.DrawRect(new Rect(Vector2.zero, s), UiKit.INK);         // (nothing of the match's screen between the cards)
             Say(ci, "GUN COUNTER", left, 36f * k, 34, k, UiKit.TEXT, 0, "heavy");
-            Say(ci, roundText, left, 72f * k, 20, k, UiKit.GOLD, 0, "heavy");
+            Say(ci, roundText, left, 72f * k, 20, k, UiKit.TEXT, 0, "heavy");
             Say(ci, fullText.Length > 0 ? fullText : gotText, left + 118f * k, 72f * k, 18, k, UiKit.TEXT, 0, "semi");
             bool poor = Time.unscaledTime < poorUntil;
             float px = hide.x - 26f * k;
-            Say(ci, Number(m.Points), px, 48f * k, 58, k, poor ? UiKit.DANGER : UiKit.GOLD, 2, "heavy");
+            Say(ci, Number(m.Points), px, 48f * k, 58, k, poor ? UiKit.BAD : UiKit.TEXT, 2, "heavy");
             Say(ci, "POINTS", px - (float)HudDraw.TextWidth(ci, Number(m.Points), Mathf.RoundToInt(58 * k), "heavy") - 16f * k, 58f * k, 20, k, UiKit.TEXT_DIM, 2, "semi");
             Plate(ci, hide, k, UiKit.CARD);
             Say(ci, "LOOK", hide.center.x, hide.center.y, 20, k, UiKit.TEXT, 1, "heavy");
@@ -475,11 +475,11 @@ namespace WolfArena.UI.Hud
             for (int i = 0; i < 3; i++)
                 DrawMate(ci, i, k);
             bool gun = m.Gun != ShopRules.NO_GUN;
-            Plate(ci, lay, k, !gun ? UiKit.TAB_DARK : m.Laid ? UiKit.GOLD : UiKit.CARD);
+            Plate(ci, lay, k, !gun ? UiKit.TAB_DARK : m.Laid ? UiKit.TEXT : UiKit.CARD);
             Say(ci, m.Laid ? "TAKE BACK" : "FOR A MATE", lay.center.x, lay.center.y - 13f * k, 23, k, !gun ? UiKit.TEXT_DIM : m.Laid ? UiKit.INK : UiKit.TEXT, 1, "heavy");
             Say(ci, m.Laid ? "ON THE COUNTER" : "LAY MY GUN DOWN", lay.center.x, lay.center.y + 15f * k, 15, k, !gun ? UiKit.TEXT_DIM : m.Laid ? UiKit.INK : UiKit.TEXT_DIM, 1, "semi");
-            Plate(ci, ready, k, m.Ready ? UiKit.CARD : UiKit.ACCENT);
-            Say(ci, "READY", ready.center.x, ready.center.y - (m.Ready ? 12f * k : 0f), 32, k, m.Ready ? UiKit.ACCENT_LINE : UiKit.INK, 1, "heavy");
+            Plate(ci, ready, k, m.Ready ? UiKit.CARD : UiKit.ACCENT_FILL);
+            Say(ci, "READY", ready.center.x, ready.center.y - (m.Ready ? 12f * k : 0f), 32, k, m.Ready ? UiKit.TEXT : UiKit.ON_ACCENT, 1, "heavy");
             if (m.Ready)
                 Say(ci, "WAITING FOR OTHERS", ready.center.x, ready.center.y + 18f * k, 14, k, UiKit.TEXT_DIM, 1, "semi");
         }
@@ -491,13 +491,13 @@ namespace WolfArena.UI.Hud
             int price = Price(m, c.Code);
             bool worse = c.Code == ShopRules.VEST && m.VestOld == 2;                // (the full one is on him)
             bool can = has || (!worse && price <= Purse(m, c.Code));
-            Plate(ci, r, k, has ? UiColor.Lerp(UiKit.CARD, UiKit.ACCENT, 0.42f) : can ? (hot == at ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD) : UiKit.TAB_DARK);
+            Plate(ci, r, k, has ? UiColor.Lerp(UiKit.CARD, UiColor.WithAlpha(UiKit.LINE, 0.34f), 0.42f) : can ? (hot == at ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD) : UiKit.TAB_DARK);
             if (has)
-                Edge(ci, r, k, back ? UiKit.GOLD : UiKit.ACCENT_LINE);
-            Color ink = can ? UiKit.TEXT : UiColor.WithAlpha(UiKit.TEXT, 0.45f);
+                Edge(ci, r, k, back ? UiKit.TEXT : UiKit.TEXT);
+            Color ink = can ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.45f);
             Texture2D t = HudDraw.Tex(c.Icon, "weapon_ar");
             string right = has ? (back ? "GIVE BACK" : "YOURS") : worse ? "YOU HAVE FULL" : price == 0 ? "YOURS" : Number(price);
-            Color rightInk = has ? (back ? UiKit.GOLD : UiKit.ACCENT_LINE) : can ? UiKit.GOLD : UiKit.TEXT_DIM;
+            Color rightInk = has ? (back ? UiKit.TEXT : UiKit.TEXT) : can ? UiKit.TEXT : UiKit.TEXT_DIM;
             if (c.Gun)
             {
                 bool narrow = r.width < 2.2f * r.height;        // (a square screen: less beside the price, and the picture between the lines)
@@ -520,20 +520,20 @@ namespace WolfArena.UI.Hud
                 return;
             ShopMan x = table.Shop.Man(mateSlot[i]);
             Rect r = mates[i];
-            Plate(ci, r, k, x.Laid ? UiColor.Lerp(UiKit.CARD, UiKit.GOLD, 0.35f) : UiKit.TAB_DARK);
+            Plate(ci, r, k, x.Laid ? UiColor.Lerp(UiKit.CARD, UiKit.TEXT, 0.35f) : UiKit.TAB_DARK);
             if (x.Laid)
-                Edge(ci, r, k, UiKit.GOLD);
+                Edge(ci, r, k, UiKit.TEXT);
             Color ink = x.Left ? UiKit.TEXT_DIM : UiKit.TEXT;
             float room = r.width - 44f * k, wide = (float)HudDraw.TextWidth(ci, mateName[i], Mathf.RoundToInt(18 * k), "semi");
             Say(ci, mateName[i], r.x + 14f * k, r.y + 21f * k, wide > room ? Mathf.Max(10, (int)(18f * room / wide)) : 18, k, ink, 0, "semi");
-            Say(ci, x.Left ? "LEFT" : Number(x.Points), r.x + 14f * k, r.yMax - 22f * k, 22, k, x.Left ? UiKit.TEXT_DIM : UiKit.GOLD, 0, "heavy");
+            Say(ci, x.Left ? "LEFT" : Number(x.Points), r.x + 14f * k, r.yMax - 22f * k, 22, k, x.Left ? UiKit.TEXT_DIM : UiKit.TEXT, 0, "heavy");
             string icon = x.Gun == ShopRules.NO_GUN ? "weapon_sidearm" : Weapons.Def(Weapons.PICKABLE[x.Gun]).Icon;
             HudDraw.Icon(ci, HudDraw.Tex(icon, "weapon_ar"), new Vector2(r.x + r.width * (x.Laid ? 0.5f : 0.68f), r.y + r.height * 0.66f),
                 new Vector2(r.width * (x.Laid ? 0.34f : 0.42f), r.height * 0.46f), ink);
             if (x.Laid)
-                Say(ci, "TAKE", r.xMax - 14f * k, r.yMax - 22f * k, 24, k, UiKit.GOLD, 2, "heavy");
+                Say(ci, "TAKE", r.xMax - 14f * k, r.yMax - 22f * k, 24, k, UiKit.TEXT, 2, "heavy");
             else if (x.Ready)
-                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), new Vector2(r.xMax - 18f * k, r.y + 18f * k), new Vector2(18f * k, 18f * k), UiKit.ACCENT_LINE);
+                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), new Vector2(r.xMax - 18f * k, r.y + 18f * k), new Vector2(18f * k, 18f * k), UiKit.TEXT);
         }
 
         // the clock: the seconds and what is left of them as a line, over the page
@@ -541,9 +541,9 @@ namespace WolfArena.UI.Hud
         {
             Vector2 s = ci.Size;
             float k = s.y / H, time = (float)table.ShopLeft, w = 220f * k, x = s.x * 0.5f - w * 0.5f, y = 82f * k;
-            Color c = time <= 3f ? UiKit.DANGER : UiKit.TEXT;
+            Color c = time <= 3f ? UiKit.BAD : UiKit.TEXT;
             Say(ci, Second(time), s.x * 0.5f, 44f * k, 52, k, c, 1, "heavy");
-            ci.DrawRect(new Rect(x, y, w, 5f * k), UiColor.WithAlpha(UiKit.TEXT, 0.18f));
+            ci.DrawRect(new Rect(x, y, w, 5f * k), UiColor.WithAlpha(UiKit.LINE, 0.18f));
             ci.DrawRect(new Rect(x, y, w * Mathf.Clamp01(time / (float)ShopRules.BUY_S), 5f * k), c);
         }
 
@@ -559,9 +559,9 @@ namespace WolfArena.UI.Hud
             Vector2 s = ci.Size;
             float k = s.y / 61f;
             Plate(ci, new Rect(Vector2.zero, s), k, UiKit.PAGE_BOTTOM);
-            Edge(ci, new Rect(Vector2.zero, s), k, UiKit.ACCENT_LINE);
+            Edge(ci, new Rect(Vector2.zero, s), k, UiKit.TEXT);
             Say(ci, "GUN COUNTER", 16f * k, s.y * 0.5f, 24, k, UiKit.TEXT, 0, "heavy");
-            Say(ci, Second((float)table.ShopLeft), s.x - 16f * k, s.y * 0.5f, 30, k, UiKit.GOLD, 2, "heavy");
+            Say(ci, Second((float)table.ShopLeft), s.x - 16f * k, s.y * 0.5f, 30, k, UiKit.TEXT, 2, "heavy");
         }
 
         static void Say(ICanvas2D ci, string t, float x, float y, int size, float k, Color c, int align, string kind) =>

@@ -38,8 +38,8 @@ namespace WolfArena.UI
         /// lobby uses is the ui lane's copy (UiKit.ResourcePathOf: Art/UI/icons/<name>): Godot has one folder for both.
         public const string ICON_RESOURCES = "Art/Hud/";
 
-        // Palette: dark see-through discs, white signs, our side blue, theirs orange; yellow is what is on, chosen or counts, red a
-        // warning. The names are hud_draw.gd's (Tools/ported_from/look.txt, THE MATCH SCREEN; the tests: OurLook.Hud).
+        // Palette: dark see-through discs, white signs, our side blue, theirs orange; yellow is what is on or counts, light teal what
+        // is chosen on a panel and the player's own name in a list, red a warning. The names are hud_draw.gd's (Tools/ported_from/look.txt, THE MATCH SCREEN; the tests: OurLook.Hud).
         // ONE BUTTON LANGUAGE for the whole HUD:
         //   ACTION buttons (button): one flat black disc that lets the ground through, a dark hairline for bright ground and a white
         //     FILLED glyph. No rim, no ring, no plate. ON (what the player is in or has in hand) and under the thumb the GLYPH is
@@ -51,56 +51,50 @@ namespace WolfArena.UI
         //   SMALL utility buttons (small_disc / glyph_button): the gear, voice, chat, CHANGE GUN: the same disc, smaller, never a
         //     text label. The speaker and the mic tell by their shape too that they are off (struck through).
         //   WALL and marker (two_discs): a darker disc inside the see-through one, four small marks between the two.
-        /// (with a widget's 85 %: the ground behind a button keeps three quarters of its brightness, and a white glyph stands out from
-        /// the disc by more than 4.5 : 1 on the hall's palest floor. The match is drawn in linear light: a black cover of the
-        /// opacity a leaves (1 - a) ^ (1 / 2.2) of what is seen under it.)
-        public static readonly Color BTN_BG = new Color(0f, 0f, 0f, 0.58f);
-        /// FIRE's disc: the ground keeps half of its brightness
-        public static readonly Color FIRE_BG = new Color(0f, 0f, 0f, 0.87f);
-        /// FIRE's ring and ticks
-        public static readonly Color FIRE_LINE = new Color(0.86f, 0.86f, 0.86f, 0.66f);
+        /// (Over the live picture the plates are mixed in linear light: a cover of the opacity a leaves (1 - a) ^ (1 / 2.2) of what is seen
+        /// under it. These numbers are measured for that; the look team's sheet is not.)
+        public static readonly Color BTN_BG = UiColor.WithAlpha(Palette.Glass, 0.62f);
+        /// FIRE's disc at rest: glass as every button; its line is the accent, and the disc is AccentFill while it is held (fight.txt, B01)
+        public static readonly Color FIRE_BG = BTN_BG;
         /// two_tone: the darker inner disc's share of the radius
         public const double DISC_INNER = 0.78;
         /// ... and the outer band's opacity as a share of the fill's
         public const double DISC_BAND = 0.75;
-        public static readonly Color BTN_EDGE = new Color(0f, 0f, 0f, 0.3f);
-        /// (the earlier look's rim: the HUD editor's outlines still use it)
-        public static readonly Color BTN_RIM = new Color(1f, 1f, 1f, 0.24f);
+        public static readonly Color BTN_EDGE = new Color(0f, 0f, 0f, 0.28f);
+        public static readonly Color BTN_RIM = UiColor.WithAlpha(Palette.Line, 0.55f);
         public static readonly Color SMALL_BG = BTN_BG;
         /// two_discs: the inner disc, drawn on the outer one, and its share of the radius
-        public static readonly Color INNER_BG = new Color(0f, 0f, 0f, 0.46f);
+        public static readonly Color INNER_BG = UiColor.WithAlpha(Palette.Glass, 0.46f);
         public const double INNER = 0.78;
         /// cut-outs drawn over a white glyph
-        public static readonly Color INK = new Color(0.06f, 0.06f, 0.07f);
-        public static readonly Color GLYPH = new Color(1f, 1f, 1f, 0.96f);
-        /// something under way (a ring that fills: healing), the joystick's lock
-        public static readonly Color GOLD = new Color(1f, 0.8f, 0.26f);
-        /// the glyph of a button that is on or under the thumb; its disc stays as it is
-        public static readonly Color ON_INK = new Color(0.996f, 0.886f, 0.475f);
-        /// what the eye should find: a chosen thing, a number that counts, the player's own name
-        public static readonly Color YELLOW = new Color(1f, 0.82f, 0.22f);
-        public static readonly Color BLUE = new Color(0.106f, 0.569f, 0.851f);
-        public static readonly Color ORANGE = new Color(0.875f, 0.447f, 0.216f);
-        public static readonly Color RED = UiKit.DANGER;
-        public static readonly Color KILL_RED = new Color(0.792f, 0.306f, 0.259f);
-        /// a body hit's number: warm, so that it is not taken for a part of the cream crosshair and the cream marks of the hit
-        public static readonly Color DMG_BODY = new Color32(0xFF, 0xCC, 0x33, 0xFF);
-        public static readonly Color DMG_HEAD = UiKit.DANGER;
-        /// the verb of an elimination in the feed: marigold, the one warm mark of the match screen (a reward's colour)
-        public static readonly Color FEED_ELIM = UiKit.GOLD;
-        public static readonly Color FEED_HEAD = UiKit.BAD;
+        public static readonly Color INK = Palette.Deep;
+        public static readonly Color GLYPH = UiColor.WithAlpha(Palette.White, 0.96f);
+        /// thin red marks straight on the world: a hit, a kill
+        public static readonly Color KILL_RED = Palette.Hit;
+        public static readonly Color DMG_BODY = Palette.White;
+        public static readonly Color DMG_HEAD = Palette.Hit;
+        public static readonly Color FEED_ELIM = Palette.White;
+        public static readonly Color FEED_HEAD = Palette.Danger;
         /// the HP fill
-        public static readonly Color HP_WHITE = new Color(0.949f, 0.965f, 0.961f);
-        public static readonly Color HEAL_GREEN = new Color(0.36f, 0.86f, 0.42f);
-        /// a panel over the match and the cards on it: the menus' ink page and its cards
-        public static readonly Color PANEL_BG = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.92f);
-        public static readonly Color CARD_BG = UiColor.WithAlpha(UiKit.CARD, 0.92f);
-        public static readonly Color SHADOW = new Color(0f, 0f, 0f, 0.7f);
-        /// weapon panel slots and the minimap's ground: ink at ~0.7 alpha
-        public static readonly Color SLOT_BG = UiKit.PAGE_BOTTOM;
-        /// face("light"): the number face's light cut (HudFonts.LIGHT_FILE under Resources/Fonts)
+        public static readonly Color HP_WHITE = Palette.White;
+        /// a panel over the match and the cards on it
+        public static readonly Color PANEL_BG = UiColor.WithAlpha(Palette.Glass, 0.92f);
+        public static readonly Color CARD_BG = UiColor.WithAlpha(Palette.GlassHi, 0.92f);
+        public static readonly Color SHADOW = UiColor.WithAlpha(Palette.Glass, 0.55f);
+        /// weapon panel slots and the minimap's ground
+        public static readonly Color SLOT_BG = Palette.Glass;
+        // THE OLD LOOK'S NAMES, only while the fight is turned part by part; they go in the last commit.
+        public static readonly Color FIRE_LINE = UiColor.WithAlpha(Palette.White, 0.6f);
+        public static readonly Color GOLD = Palette.White;
+        public static readonly Color ON_INK = Palette.White;
+        public static readonly Color YELLOW = Palette.White;
+        public static readonly Color BLUE = Palette.Ours;
+        public static readonly Color ORANGE = Palette.Theirs;
+        public static readonly Color RED = Palette.Danger;
+        public static readonly Color HEAL_GREEN = Palette.White;
+        /// hud_draw.gd's face("light"), a file of the first game (here "light" is the numbers' own file: UiFonts.FONT_FILES)
         public const string LIGHT_FONT = "res://assets/fonts/number_light.ttf";
-        /// (without that file: the number face, thinner strokes)
+        /// (and what Godot did without that file)
         public const double LIGHT_EMBOLDEN = -0.6;
         /// FIRE's dotted circle (its drag area) and the outer edge of the faint band round its disc, x its resting radius; held, its disc
         /// and ring grow to the band's edge
@@ -156,17 +150,9 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------------------------------- text
 
-        /// The HUD's faces: UI.font's kinds plus "light", the number face's light cut for the clock: a light
-        /// condensed face. Godot returns the Font; here a face is named by its kind (the canvas's fonts make
-        /// it: HudFonts), and a kind UI.font does not know is "bold", as UI.font draws it.
-        public static string Face(string kind)
-        {
-            if (HudFonts.IsLight(kind))
-                return HudFonts.LIGHT;
-            if (kind != null && (UiFonts.FONT_FILES.ContainsKey(kind) || UiFonts.VARIATIONS.ContainsKey(kind)))
-                return kind;
-            return "bold";
-        }
+        /// The HUD's faces: the kinds of UiFonts. Godot returns the Font; here a face is named by its kind (the canvas's
+        /// fonts make it: HudFonts), and a kind UiFonts does not know is "bold", as UiFonts draws it.
+        public static string Face(string kind) => kind != null && UiFonts.FONT_FILES.ContainsKey(kind) ? kind : "bold";
 
         /// Draws `t` with its vertical centre at pos.y; align: 0 left, 1 centre, 2 right (of pos.x).
         /// Returns the text width. outlineCol: SHADOW when not given.
@@ -295,7 +281,7 @@ namespace WolfArena.UI
             bool active = false, bool enabled = true, double glyphScale = 0.62, Vector2 glyphOffset = default, Color? fill = null)
         {
             Ground(ci, c, r, fill ?? BTN_BG, opacity);
-            Sign(ci, c + glyphOffset, r * 2.0 * glyphScale, glyph, active || pressed ? ON_INK : enabled ? GLYPH : new Color(1f, 1f, 1f, 0.38f), opacity);
+            Sign(ci, c + glyphOffset, r * 2.0 * glyphScale, glyph, active || pressed ? Palette.White : enabled ? GLYPH : UiColor.WithAlpha(Palette.Line, 0.38f), opacity);
         }
 
         /// What a round button's glyph stands on: its disc and its dark hairline. Nothing on it changes under a thumb.
@@ -306,7 +292,7 @@ namespace WolfArena.UI
         }
 
         /// The colour of what stands on it: `col`, and yellow while it is pressed.
-        public static Color Under(Color col, bool pressed) => pressed ? UiColor.WithAlpha(ON_INK, col.a) : col;
+        public static Color Under(Color col, bool pressed) => pressed ? UiColor.WithAlpha(Palette.White, col.a) : col;
 
         /// The glyph on it, `side` wide.
         public static void Sign(ICanvas2D ci, Vector2 c, double side, Texture glyph, Color col, double opacity) =>
@@ -321,7 +307,7 @@ namespace WolfArena.UI
             double glyphScale = 0.64, bool on = false)
         {
             SmallDisc(ci, c, r, opacity);
-            Sign(ci, c, r * 2.0 * glyphScale, glyph, on || pressed ? ON_INK : GLYPH, opacity);
+            Sign(ci, c, r * 2.0 * glyphScale, glyph, on || pressed ? Palette.White : GLYPH, opacity);
         }
 
         /// The ground of a button with something round its glyph (the wall, the marker): a darker disc inside the see-through one, and
@@ -330,7 +316,7 @@ namespace WolfArena.UI
         {
             Ground(ci, c, r, BTN_BG, opacity);
             Disk(ci, c, r * INNER, Alpha(INNER_BG, INNER_BG.a * opacity));
-            var mark = new Color(1f, 1f, 1f, (float)(0.6 * opacity));
+            var mark = UiColor.WithAlpha(Palette.Line, (float)(0.6 * opacity));
             double at = r * (1.0 + INNER) * 0.5, h = r * (1.0 - INNER) * 0.22;
             for (int k = 0; k < 4; k++)
             {
@@ -346,7 +332,7 @@ namespace WolfArena.UI
         /// (count_badge).
         public static void ItemArc(ICanvas2D ci, Vector2 c, double r, double opacity)
         {
-            Ring(ci, c, r - 0.75, new Color(1f, 1f, 1f, (float)(0.28 * opacity)), 1.5);
+            Ring(ci, c, r - 0.75, UiColor.WithAlpha(Palette.Line, (float)(0.28 * opacity)), 1.5);
             ci.DrawArc(c, (float)(r - 1.5), (float)DegToRad(139.0), (float)DegToRad(221.0), 20, new Color(1f, 1f, 1f, (float)(0.95 * opacity)), 3f, true);
         }
 
@@ -361,7 +347,7 @@ namespace WolfArena.UI
             if (FIRE_BAND > grow + 0.01)
                 ci.DrawArc(c, (float)(r * (grow + FIRE_BAND) * 0.5), 0f, (float)TAU, 72, new Color(0f, 0f, 0f, (float)(0.43 * opacity)),
                     (float)(r * (FIRE_BAND - grow)), true);
-            Color line = Alpha(FIRE_LINE, FIRE_LINE.a * opacity);
+            Color line = Alpha(Palette.White, FIRE_LINE.a * opacity);
             double lw = Maxf(1.5, rd * 0.02), thick = Maxf(2.5, rd * 0.045);
             ci.DrawArc(c, (float)(rd - lw * 0.5), 0f, (float)TAU, 96, line, (float)lw, true);
             for (int k = 0; k < 2; k++)
@@ -384,7 +370,7 @@ namespace WolfArena.UI
                 Dots.Add(p - t);
                 Dots.Add(p + t);
             }
-            ci.DrawMultiline(Dots, new Color(1f, 1f, 1f, (float)(0.24 * opacity)), (float)Maxf(1.6, r * 0.026), true);
+            ci.DrawMultiline(Dots, UiColor.WithAlpha(Palette.Line, (float)(0.24 * opacity)), (float)Maxf(1.6, r * 0.026), true);
         }
 
         // ------------------------------------------------------------------------------------ the water drop
@@ -455,20 +441,20 @@ namespace WolfArena.UI
         {
             double cut = r.height * 0.16, h = StripDropHeight(r, rounds), wide = Maxf(1.2, h * 0.045);
             CutPlate(ci, r, cut, UiKit.INK);
-            CutEdge(ci, r, cut, Alpha(UiKit.TEXT, 0.25), 1.5);
+            CutEdge(ci, r, cut, Alpha(Palette.Line, 0.25), 1.5);
             Text(ci, clock, r.center, (int)(r.height * 0.42), UiKit.TEXT, 1, 0, "semi");
             for (int side = -1; side <= 1; side += 2)
             {
                 double w = r.height * STRIP_TAB, tall = r.height * 0.7, x = r.center.x + side * r.height * STRIP_CLOCK;
                 var tab = new Rect((float)(side < 0 ? x - w : x), (float)(r.center.y - tall * 0.5), (float)w, (float)tall);
-                Color col = side < 0 ? BLUE : ORANGE;
+                Color col = side < 0 ? Palette.Ours : Palette.Theirs;
                 CutPlate(ci, tab, tall * 0.16, new Color(col.r * 0.8f, col.g * 0.8f, col.b * 0.8f));
                 Text(ci, GV.Str(side < 0 ? ours : theirs), tab.center, (int)(r.height * 0.6), UiKit.TEXT, 1, 2, "number", UiKit.INK);
             }
             for (int i = 0; i < rounds; i++)
             {
-                Drop(ci, StripDrop(r, -1, i, rounds), h, i < ours ? 1.0 : 0.0, BLUE, Alpha(UiKit.TEXT, 0.7), wide);
-                Drop(ci, StripDrop(r, 1, i, rounds), h, i < theirs ? 1.0 : 0.0, ORANGE, Alpha(UiKit.TEXT, 0.7), wide);
+                Drop(ci, StripDrop(r, -1, i, rounds), h, i < ours ? 1.0 : 0.0, Palette.Ours, Alpha(Palette.Line, 0.7), wide);
+                Drop(ci, StripDrop(r, 1, i, rounds), h, i < theirs ? 1.0 : 0.0, Palette.Theirs, Alpha(Palette.Line, 0.7), wide);
             }
         }
 
@@ -534,7 +520,7 @@ namespace WolfArena.UI
         /// Small count at the lower right inside an item button ("2" medkits): plain digits, no plate.
         public static void CountBadge(ICanvas2D ci, Vector2 c, double r, long n, double opacity)
         {
-            Color col = n > 0 ? new Color(1f, 1f, 1f, (float)(0.95 * opacity)) : new Color(1f, 0.45f, 0.4f, (float)(0.95 * opacity));
+            Color col = n > 0 ? new Color(1f, 1f, 1f, (float)(0.95 * opacity)) : UiColor.WithAlpha(Palette.Danger, (float)(0.95 * opacity));
             Text(ci, Count(n), c + new Vector2((float)(r * 0.6), (float)(r * 0.5)), Math.Max((int)(r * 0.5), 12), col, 1, 2, "number");
         }
 

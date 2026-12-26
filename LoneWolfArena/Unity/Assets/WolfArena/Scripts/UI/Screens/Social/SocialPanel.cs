@@ -168,9 +168,9 @@ namespace WolfArena.UI
             outside.Pressed += dlg.CloseModal;
             page.Add(outside);
             var panel = new UiPanel { name = "SocialPanel" };
-            var fs = UiKit.Box(new Color(0.05f, 0.045f, 0.06f, 0.94f), 0, 0, Color.clear, 0f);
+            var fs = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 0, 0, Color.clear, 0f);
             fs.BorderWidthLeft = 1;
-            fs.BorderColor = new Color(1f, 1f, 1f, 0.14f);
+            fs.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.18f);
             panel.AddThemeStyleboxOverride("panel", fs);
             UiKit.Anchor(panel, SocialTexts.PANEL_X, 0f, 1f, SocialTexts.PANEL_BOTTOM);
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
@@ -459,7 +459,7 @@ namespace WolfArena.UI
             plate.style.width = plate.style.height = PLUS;
             plate.Draw += ci =>
             {
-                ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, ci.Size), 8f), UiColor.WithAlpha(UiKit.TEXT, 0.10f));
+                ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, ci.Size), 8f), UiColor.WithAlpha(UiKit.LINE, 0.09f));
                 for (int i = -1; i <= 1; i++)
                     HudDraw.Disk(ci, ci.Size * 0.5f + new Vector2(i * 12f, -1f), 3.2f, UiKit.TEXT_DIM);
             };
@@ -494,7 +494,7 @@ namespace WolfArena.UI
             bool mate = mates.Contains(id);
             SentInvites.State sent = mate || s.Team == null ? SentInvites.State.None : s.Team.Sent.Of(id);
             string where = sent == SentInvites.State.Asked ? "INVITED" : sent == SentInvites.State.Declined ? "DECLINED" : SocialTexts.Where(mate, playing, on);
-            var wl = UiKit.Label(where, 17, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.ACCENT
+            var wl = UiKit.Label(where, 17, sent != SentInvites.State.None ? SocialTexts.ASKED_MARIGOLD : mate ? UiKit.TEXT
                 : where == "ONLINE" ? SocialTexts.ONLINE_GREEN : UiKit.TEXT_DIM, "bold");
             wl.name = "SocialWhere";
             col.AddChild(wl);

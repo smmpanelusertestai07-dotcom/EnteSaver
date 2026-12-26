@@ -19,7 +19,7 @@ namespace WolfArena.UI.Tests
         readonly RenderTexture screen;
         readonly PanelSettings settings;
 
-        public GodotWindow(UiFonts fonts, int w = UiRoot.VIEWPORT_WIDTH, int h = UiRoot.VIEWPORT_HEIGHT)
+        public GodotWindow(IUiFonts fonts, int w = UiRoot.VIEWPORT_WIDTH, int h = UiRoot.VIEWPORT_HEIGHT)
         {
             var doc = UiRoot.Create(host.transform, fonts);
             screen = UiCompositor.MakeTarget(w, h);

@@ -37,7 +37,7 @@ namespace WolfArena.App
             + "map, icons, sounds and music) was made for this game with the scripts in its source, except the parts credited below.";
         public const string CHARACTER = "CHARACTER - base body, skin, hair and clothes from the MakeHuman / MPFB2 asset packs, CC0 1.0 "
             + "(public domain dedication), assembled, recoloured, rigged and animated for this game.";
-        public const string FONTS = "FONTS - Rajdhani, Teko, Bebas Neue: SIL Open Font License 1.1.";
+        public const string FONTS = "FONTS - Our cuts of Saira Semi Condensed, the rupee sign of Archivo: SIL Open Font License 1.1.";
         /// <summary>How the outfits' own bodies and the game's pictures were made, as their entries in Licences.txt say it (not
         /// Godot's lines: its notice counts them all as made with the scripts, which is only half true of the bodies).</summary>
         public const string BODIES = "BODIES - the bodies of eight outfits (NIGHT ALPHA, BLAZE RUNNER, VOID PHANTOM, GOLD STRIKE, JUGNU, KOEL, GARAJ, CHEEL) "

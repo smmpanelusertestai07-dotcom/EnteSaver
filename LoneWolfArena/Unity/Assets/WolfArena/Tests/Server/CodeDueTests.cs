@@ -1,7 +1,6 @@
 // Assembly WolfArena.Server.Tests (engine-free, also under dotnet): when the recovery code's own page opens by itself
 // (ServerApi.CodeDue.cs; Tools/ported_from/gap_doors.txt THE RECOVERY CODE COMES BY ITSELF): bought coins that came, a withdrawal that
 // is about to be made, and what was answered before. The page itself and the ways to it: Tests/UI/Coins/DueRecoveryCodePageTests.cs.
-using System;
 using System.Text;
 using NUnit.Framework;
 using WolfArena.Core;
@@ -309,21 +308,12 @@ namespace WolfArena.Server.Tests
         public void TheLobbyAsksEveryFrameAndNothingIsAllocated()
         {
             Start(0L, CODE);
-            Assert.That(Allocated(() => api.CodeWaits()), Is.EqualTo(0L), "nothing bought");
+            Allocations.AssertNone("1000 frames, nothing bought", () => api.CodeWaits(), 1000);
             Paid(100L);
-            Assert.That(Allocated(() => api.CodeWaits()), Is.EqualTo(0L), "the purchase's own words stand there");
+            Allocations.AssertNone("1000 frames, the purchase's own words stand there", () => api.CodeWaits(), 1000);
             clock.TicksMs += 60000;
             Assert.That(api.CodeWaits(), Is.True);
-            Assert.That(Allocated(() => api.CodeWaits()), Is.EqualTo(0L), "due, and the lobby is not free");
-        }
-
-        static long Allocated(Action frame)
-        {
-            frame();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                frame();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            Allocations.AssertNone("1000 frames, due and the lobby is not free", () => api.CodeWaits(), 1000);
         }
 #endif
     }

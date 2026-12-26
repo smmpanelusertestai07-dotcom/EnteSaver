@@ -897,11 +897,10 @@ namespace WolfArena.Game.Tests
             public string ResultTitle() => inner.ResultTitle();
             public bool ResultWon() => inner.ResultWon();
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) =>
-                inner.OpenWeaponPick(options, preselect, seconds, onPick, cooldown, strip);
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) =>
-                inner.WatchWeaponPick(options, seconds, picker, cooldown, strip);
+                IReadOnlyDictionary<string, int> cooldown = null) =>
+                inner.OpenWeaponPick(options, preselect, seconds, onPick, cooldown);
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) =>
+                inner.WatchWeaponPick(options, seconds, picker);
             public void CloseWeaponPick() => inner.CloseWeaponPick();
             public string WeaponPicking() => inner.WeaponPicking();
             public void AddKillFeed(string killer, string victim, string weaponName, string weaponIcon, bool headshot, bool mine,

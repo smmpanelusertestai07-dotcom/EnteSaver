@@ -1,3 +1,3 @@
 # The operator's public keys: what a machine seals for him, and how it knows his orders (HOUSE.txt). Not secret.
-seal N/aMiaN/vOvUW05DYxl6pMF59S/6WDjP6Sa51xtM5Fk=
-sign 3L1bo38lvuagtIMLWeewekzHNVXUiWe41+yATihtbLU=
+seal cW0ARWsS3oz3DXrEh6WdSZmnOsPGnoz/8TUSdmluaks=
+sign OlyQMpwxdYwT48Fng9GxztjVqlv7pxorYGnrHnoRhkQ=

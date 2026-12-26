@@ -224,8 +224,9 @@ namespace WolfArena.Game.Tests
             p.SeedRng(Seed);
             var twin = new Pcg32 { Seed = Seed };
             p.MoveDir = new Vector2(0f, 1f);             // forward: along the hall toward the bot
-            double shadow = p.StepTimer, feet = p.HeardTimer, pitch = 0.0;
-            string sound = "";
+            // (his first foot lands before the game's count draws its first sound: that one is the sound he starts with)
+            double shadow = p.StepTimer, feet = p.HeardTimer, pitch = 1.0;
+            string sound = FighterSteps.Sound(0u);
             int told = 0, steps = 0;
             for (int i = 0; i < 90; i++)
             {
@@ -425,10 +426,9 @@ namespace WolfArena.Game.Tests
             public bool ResultWon() => false;
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
+                IReadOnlyDictionary<string, int> cooldown = null) { }
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) { }
 
             public void CloseWeaponPick() { }
             public string WeaponPicking() => "";

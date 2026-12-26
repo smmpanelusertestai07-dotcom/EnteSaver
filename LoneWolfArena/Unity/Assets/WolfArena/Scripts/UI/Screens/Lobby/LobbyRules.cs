@@ -157,7 +157,7 @@ namespace WolfArena.UI
         /// <summary>The lobby's foot (the game's own arrangement: Tools/ported_from/look.txt): one joined bar at the lower
         /// right, from FOOT_LEFT to FOOT_RIGHT of the width, FOOT_H tall and FOOT_GAP over the lower edge (84 to 96 % of a
         /// 720 px canvas); its left FOOT_MODE is the chosen mode, the rest PLAY.</summary>
-        public const float FOOT_LEFT = 0.62f, FOOT_RIGHT = 0.98f, FOOT_H = 86f, FOOT_GAP = 29f, FOOT_MODE = 0.56f;
+        public const float FOOT_LEFT = 0.62f, FOOT_RIGHT = 0.98f, FOOT_H = 86f, FOOT_GAP = 29f, FOOT_MODE = 0.565f;
 
         /// <summary>Whether the mode page shows FREE and PAID side by side (its tiles Entry_free and Entry_paid stand ready between
         /// the team's tiles and PLAY): off while every match from there is free. A static readonly, as LAN_SHOWN.</summary>

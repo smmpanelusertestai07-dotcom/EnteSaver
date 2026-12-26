@@ -263,7 +263,7 @@ namespace WolfArena.UI.Tests
                 Assert.That(view.CanvasOf(b), Is.Not.Null, b.name + ": drawn (Lobby.DrawnButton)");
                 Assert.That(view.CanvasOf(b).name, Is.EqualTo(b.name + "Draw"));
             }
-            Assert.That(Item(w, "Bundle_phantom").Q<Label>().text, Is.EqualTo("VOID PHANTOM"), "its name on the strip");
+            Assert.That(Item(w, "Bundle_phantom").Q<Label>(), Is.Null, "a card is its picture alone; its name stands in the strip under the list");
             Assert.That(w.PreviewBundle, Is.EqualTo("default"));
             AssertShown(w, "ROOKIE", "The classic starter look.", true, "the equipped outfit");
             Assert.That(w.DragAllowed(), Is.True, "a drag right of the items turns the hero");

@@ -68,7 +68,7 @@ namespace WolfArena.UI
         public const float CORNER_W = 0.36f, CORNER_H = 0.40f;
         public static readonly (float at, float ink)[] CORNER_STOPS = { (0f, 0.66f), (0.55f, 0.60f), (1f, 0f) };
 
-        static readonly Color DARK = new Color(0.03f, 0.07f, 0.08f, 0.62f);
+        static readonly Color DARK = UiColor.WithAlpha(UiKit.GLASS, 0.62f);
 
         /// <summary>The name over a mate's head: its size, and how high (m) it stands.</summary>
         public const float NAME_W = 150f, NAME_H = 33f, NAME_HIGH = 1.92f;
@@ -121,7 +121,7 @@ namespace WolfArena.UI
             {
                 mirror = new VisualElement { name = MIRROR, pickingMode = PickingMode.Ignore };
                 mirror.style.position = Position.Absolute;
-                mirror.style.unityBackgroundImageTintColor = new Color(0.8f, 0.9f, 0.9f, MIRROR_ALPHA);
+                mirror.style.unityBackgroundImageTintColor = UiColor.WithAlpha(UiKit.TEXT, MIRROR_ALPHA);
                 Film(mirror, film);
                 ground.Add(mirror);
             }
@@ -141,14 +141,14 @@ namespace WolfArena.UI
         // a mate's name on ink, a line under it: marigold for the best of the team
         static UiPanel Named(ResultsTeam.One who, int i)
         {
-            var plate = new UiPanel { name = "MateName_" + i, Panel = UiKit.Box(UiColor.WithAlpha(UiKit.INK, 0.82f), 0, 0, Color.clear, 8f) };
+            var plate = new UiPanel { name = "MateName_" + i, Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.82f), 0, 0, Color.clear, 8f) };
             plate.pickingMode = PickingMode.Ignore;
             plate.style.position = Position.Absolute;
             var l = UiKit.Ellipsis(UiKit.Label(GStr.ToUpper(who.Name), 18, UiKit.TEXT, "bold"));
             l.name = "MateNameText";
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             plate.AddChild(l);
-            var line = new UiColorRect { Color = who.Best ? UiKit.GOLD : UiKit.ACCENT, name = "MateNameLine" };
+            var line = new UiColorRect { Color = who.Best ? UiKit.TEXT : UiKit.OURS, name = "MateNameLine" };
             UiKit.Anchor(line, 0f, 1f, 1f, 1f, 0f, -3f, 0f, 0f);
             plate.Add(line);
             return plate;
@@ -574,7 +574,7 @@ namespace WolfArena.UI
             switch (bundle)
             {
                 case "desert": return new Color(0.78f, 0.62f, 0.38f);
-                case "neon": return new Color(0.2f, 0.9f, 0.7f);
+                case "neon": return UiKit.ONLINE;
                 case "royal": return new Color(0.55f, 0.3f, 0.8f);
                 case "shadow": return new Color(0.25f, 0.25f, 0.3f);
                 case "wolf": return new Color(0.6f, 0.62f, 0.66f);

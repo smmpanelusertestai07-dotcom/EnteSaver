@@ -23,7 +23,7 @@ namespace WolfArena.UI
     public sealed class SlotPanel : UiBox
     {
         public const float SEAT_H = 56f;                           // RoomPage.SEAT_H: a seat's bar: a touch target
-        public static readonly Color[] TEAM_COLORS = { new Color(0.106f, 0.569f, 0.851f), new Color(0.95f, 0.47f, 0.13f) };
+        public static readonly Color[] TEAM_COLORS = { UiKit.OURS, UiKit.THEIRS };
 
         public event Action<string, int, int> Moved;
         public event Action<int, int> SlotTapped;
@@ -87,7 +87,7 @@ namespace WolfArena.UI
             string id = filled ? GV.Str(e.Get("id", "")) : "";
             bool lit = filled && id == Picked;
             Color edge = lit ? UiKit.ACCENT : UiColor.WithAlpha(TEAM_COLORS[t], filled ? 0.7f : 0.3f);
-            Color bg = filled ? UiColor.WithAlpha(TEAM_COLORS[t], 0.22f) : new Color(0f, 0f, 0f, 0.4f);
+            Color bg = filled ? UiColor.WithAlpha(TEAM_COLORS[t], 0.22f) : new Color(0f, 0f, 0f, 0.72f);
             StyleBox st = UiKit.Chamfer(bg, 8, lit ? 3 : 1, edge, 8f, new[] { "br" });
             foreach (string s in new[] { "normal", "focus", "hover", "pressed", "hover_pressed", "disabled" })
                 b.AddThemeStyleboxOverride(s, st);
@@ -101,7 +101,7 @@ namespace WolfArena.UI
             h.AddChild(l);
             if (filled && GV.Truthy(e.Get("host", false)))
             {
-                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 17, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
+                UiPanelBox tag = Plate("HostTag", UiKit.Label(HostWord, 17, UiKit.INK, "heavy"), UiKit.Chamfer(UiKit.TEXT, 4, 0, Color.clear, 4f, new[] { "br" }));
                 UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                 h.AddChild(tag);
             }
@@ -130,11 +130,11 @@ namespace WolfArena.UI
         /// <summary>The place of a player who is in another app: his banner dimmed, and AWAY at its right end.</summary>
         static void AwayMark(VisualElement bar, string nodeName)
         {
-            bar.Add(UiKit.FullRect(new UiColorRect { Color = new Color(0f, 0f, 0f, 0.4f), pickingMode = PickingMode.Ignore }));
+            bar.Add(UiKit.FullRect(new UiColorRect { Color = new Color(0f, 0f, 0f, 0.72f), pickingMode = PickingMode.Ignore }));
             Label word = UiKit.Label(RoomTexts.AWAY, 17, UiKit.INK, "heavy");
             word.style.unityTextAlign = TextAnchor.MiddleCenter;
             word.style.flexGrow = 1f;
-            UiPanelBox tag = Plate(nodeName, word, UiKit.Chamfer(UiKit.ACCENT, 4, 0, Color.clear, 4f, new[] { "br" }));
+            UiPanelBox tag = Plate(nodeName, word, UiKit.Chamfer(UiKit.TEXT, 4, 0, Color.clear, 4f, new[] { "br" }));
             UiKit.Anchor(tag, 1f, 0.5f, 1f, 0.5f, -63f, -19f, -5f, 19f);
             bar.Add(tag);
         }
@@ -147,7 +147,7 @@ namespace WolfArena.UI
             Label num = UiKit.Label(n.ToString(System.Globalization.CultureInfo.InvariantCulture), 22, UiKit.TEXT, "number");
             num.style.unityTextAlign = TextAnchor.MiddleCenter;
             num.style.flexGrow = 1f;
-            UiPanelBox no = Plate("SeatNo_" + n, num, UiKit.Box(new Color(0.03f, 0.03f, 0.035f, 0.92f), 0, 1, new Color(1f, 1f, 1f, 0.12f), 0f));
+            UiPanelBox no = Plate("SeatNo_" + n, num, UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 0f));
             UiLayout.SetCustomMinimumSize(no, new Vector2(SEAT_H, SEAT_H));
             row.AddChild(no);
             var b = new UiButton { name = "Slot_" + t + "_" + i };
@@ -155,12 +155,12 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);
             b.style.overflow = Overflow.Hidden;
             bool filled = e != null && !e.IsEmpty();
-            StyleBox empty = UiKit.Box(new Color(0.03f, 0.03f, 0.035f, 0.7f), 0, 1, new Color(1f, 1f, 1f, 0.1f), 0f);
-            StyleBox press = UiKit.Box(new Color(1f, 1f, 1f, 0.1f), 0, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.6f), 0f);
+            StyleBox empty = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.76f), 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 0f);
+            StyleBox press = UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.13f), 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.16f), 0f);
             if (filled)
             {
                 empty = new StyleBoxEmpty();
-                press = UiKit.Box(new Color(1f, 1f, 1f, 0.12f), 0, 0, Color.clear, 0f);     // (slot_panel.gd: a pressed seat is lit)
+                press = UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.13f), 0, 0, Color.clear, 0f);     // (slot_panel.gd: a pressed seat is lit)
             }
             foreach (string s in new[] { "normal", "focus", "hover", "disabled" })
                 b.AddThemeStyleboxOverride(s, empty);
@@ -214,7 +214,7 @@ namespace WolfArena.UI
             {
                 Label tag = UiKit.Label(t, 17, n == 0 ? UiKit.INK : UiKit.TEXT, "heavy");
                 tag.name = "RuleTag_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                StyleBoxFlat ts = UiKit.Chamfer(n == 0 ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.12f), 5, 0, Color.clear, 12f, new[] { "br" });
+                StyleBoxFlat ts = UiKit.Chamfer(n == 0 ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.13f), 5, 0, Color.clear, 12f, new[] { "br" });
                 ts.ContentMarginTop = 5f;
                 ts.ContentMarginBottom = 5f;
                 UiKit.SetLabelStyle(tag, ts);

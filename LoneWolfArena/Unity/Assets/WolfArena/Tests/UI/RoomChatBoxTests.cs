@@ -212,7 +212,7 @@ namespace WolfArena.UI.Tests
             var line = a.Rooms.Q<Label>("RoomChatLine");
             Assert.That(Words(line), Is.EqualTo(who + ": " + text));
             // the engine draws every letter of it: as wide as a label that knows no markup
-            Label plain = UiKit.Label(who + ": " + text, 16, UiKit.TEXT, "bold");
+            Label plain = UiKit.Label(who + ": " + text, 17, UiKit.TEXT, "bold");
             a.Dialogs.Root.Add(plain);
             ScreenTree.LayOut(a.Dialogs.Root);
             Vector2 seen = line.MeasureTextSize(line.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);

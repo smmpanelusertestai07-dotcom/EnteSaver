@@ -353,10 +353,10 @@ namespace WolfArena.UI
             UiKit.FullRect(profileUi);
             Add(profileUi);
             fade.BringToFront();     // move_child(_fade, -1)
-            var shade = new UiColorRect { Color = new Color(0.025f, 0.025f, 0.035f, 0.8f), pickingMode = PickingMode.Ignore };
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.GLASS, 0.76f), pickingMode = PickingMode.Ignore };
             UiKit.FullRect(shade);
             profileUi.Add(shade);
-            var side = UiKit.GradientRect(new[] { (0f, new Color(0f, 0f, 0f, 0.45f)), (0.5f, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.3f)) }, true);
+            var side = UiKit.GradientRect(new[] { (0f, new Color(0f, 0f, 0f, 0.72f)), (0.5f, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.72f)) }, true);
             UiKit.FullRect(side);
             profileUi.Add(side);
             // The content: a box centred on the screen, the left column (name, pictures, cards) and the
@@ -430,13 +430,13 @@ namespace WolfArena.UI
         {
             var p = new UiPanel { name = "GuestBadge", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(p, new Vector2(CARD.x, 0f));
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 1, new Color(1f, 1f, 1f, 0.1f), 14f, new[] { "br" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 14f, new[] { "br" });
             st.ContentMarginTop = 10f;
             st.ContentMarginBottom = 10f;
             p.AddThemeStyleboxOverride("panel", st);
             var h = new UiBox(false);
             h.Separation = 14;
-            h.AddChild(UiKit.Icon("v_guest", 42f, UiKit.ACCENT));
+            h.AddChild(UiKit.Icon("v_guest", 42f, UiKit.TEXT));
             var v = new UiBox(true);
             v.Separation = -2;
             UiLayout.SetSizeFlagsHorizontal(v, UiLayout.SIZE_EXPAND_FILL);
@@ -460,8 +460,8 @@ namespace WolfArena.UI
             b.CustomMinimumSize = new Vector2(56f, 56f);
             b.focusable = false;
             var br = new[] { "br" };
-            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.45f), 6, 1, new Color(1f, 1f, 1f, 0.2f), 6f, br));
-            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(new Color(1f, 1f, 1f, 0.12f), 6, 1, new Color(1f, 1f, 1f, 0.3f), 6f, br));
+            b.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 6f, br));
+            b.AddThemeStyleboxOverride("hover", UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.13f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 6f, br));
             b.AddThemeStyleboxOverride("pressed", UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), 6, 1, UiKit.ACCENT, 6f, br));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.Draw += mgc =>
@@ -512,11 +512,11 @@ namespace WolfArena.UI
             nameField.AddThemeFontOverride("bold");
             nameField.AddThemeFontSizeOverride(26);
             var br = new[] { "br" };
-            nameField.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            nameField.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
+            nameField.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, br));
+            nameField.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, br));
             nameField.AddThemeColorOverride("font_color", UiKit.TEXT);
-            nameField.AddThemeColorOverride("font_placeholder_color", new Color(1f, 1f, 1f, 0.35f));
-            nameField.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            nameField.AddThemeColorOverride("font_placeholder_color", UiKit.TEXT_DIM);
+            nameField.AddThemeColorOverride("caret_color", UiKit.TEXT);
             nameField.TextChanged += _ => Refresh();
             nameField.TextSubmitted += _ => nameField.ReleaseFocus();   // (the blur puts the keyboard away)
             line.AddChild(nameField);
@@ -601,12 +601,12 @@ namespace WolfArena.UI
         /// while held, the outline (yellow and 3 px when chosen) and the tick corner when chosen.</summary>
         public static void DrawTile(PolyCanvas ci, Vector2 s, Sprite tex, bool on, bool pressed)
         {
-            ci.DrawRect(new Rect(Vector2.zero, s), new Color(0.1f, 0.1f, 0.12f, 0.92f));
+            ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.INK, 0.92f));
             if (tex != null)
                 DrawCover(ci, tex, new Rect(new Vector2(3f, 3f), s - new Vector2(6f, 6f)), on ? new Color(1f, 1f, 1f) : new Color(0.82f, 0.82f, 0.82f));
             if (pressed)
-                ci.DrawRect(new Rect(Vector2.zero, s), new Color(1f, 1f, 1f, 0.12f));
-            ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), on ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.2f), false, on ? 3f : 1f);
+                ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.LINE, 0.13f));
+            ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), s - new Vector2(3f, 3f)), on ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.LINE, 0.18f), false, on ? 3f : 1f);
             if (on)
                 UiKit.DrawTickCorner(ci, s, 26f);
         }
@@ -645,12 +645,12 @@ namespace WolfArena.UI
             cardArt.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_COVERED;
             UiKit.Anchor(cardArt, 0f, 0f, 0f, 0f, 0f, 0f, CARD.x, CARD.y);
             c.Add(cardArt);
-            var shade = UiKit.GradientRect(new[] { (0f, new Color(0f, 0f, 0f, 0.8f)), (0.45f, new Color(0f, 0f, 0f, 0.42f)), (0.8f, new Color(0f, 0f, 0f, 0f)) }, true);
+            var shade = UiKit.GradientRect(new[] { (0f, new Color(0f, 0f, 0f, 0.35f)), (0.45f, new Color(0f, 0f, 0f, 0.35f)), (0.8f, new Color(0f, 0f, 0f, 0f)) }, true);
             UiKit.Anchor(shade, 0f, 0f, 0f, 0f, 0f, 0f, CARD.x, CARD.y);
             c.Add(shade);
             var frame = new UiPanelBox { pickingMode = PickingMode.Ignore };
             UiKit.Anchor(frame, 0f, 0f, 0f, 0f, 26f, 30f, 166f, 170f);
-            frame.Panel = UiKit.Box(new Color(0.08f, 0.08f, 0.1f), 0, 3, UiKit.ACCENT, 0f);
+            frame.Panel = UiKit.Box(UiKit.INK, 0, 3, UiColor.WithAlpha(UiKit.LINE, 0.34f), 0f);
             c.Add(frame);
             cardAvatar = new UiTextureRect { pickingMode = PickingMode.Ignore };
             cardAvatar.StretchMode = UiTextureRect.STRETCH_KEEP_ASPECT_CENTERED;
@@ -661,19 +661,19 @@ namespace WolfArena.UI
             c.Add(cardName);
             var lv = new UiPanel { pickingMode = PickingMode.Ignore };
             At(lv, 192f, 98f);
-            lv.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 6, 0, new Color(1f, 1f, 1f, 0f), 10f, new[] { "br" }));
+            lv.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TEXT, 6, 0, new Color(1f, 1f, 1f, 0f), 10f, new[] { "br" }));
             cardLv = UiKit.Label("LV " + UiKit.IntText(Services.TryGet<GameState>(out var g) ? g.Level() : 1), 20, UiKit.INK, "heavy");
             lv.AddChild(cardLv);
             c.Add(lv);
-            cardId = UiKit.Shadowed(UiKit.Label("", 18, new Color(1f, 1f, 1f, 0.82f), "bold"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.6f));
+            cardId = UiKit.Shadowed(UiKit.Label("", 18, UiKit.TEXT_DIM, "bold"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.6f));
             UiKit.Anchor(cardId, 0f, 0f, 0f, 0f, 192f, 138f, 582f, 164f);
             c.Add(cardId);
-            var edge = new UiColorRect { Color = UiKit.ACCENT, pickingMode = PickingMode.Ignore };
+            var edge = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.34f), pickingMode = PickingMode.Ignore };
             UiKit.Anchor(edge, 0f, 0f, 0f, 0f, 0f, CARD.y - 4f, CARD.x, CARD.y);
             c.Add(edge);
             var border = new UiPanelBox { pickingMode = PickingMode.Ignore };
             UiKit.Anchor(border, 0f, 0f, 0f, 0f, 0f, 0f, CARD.x, CARD.y);
-            var bs = UiKit.Box(new Color(1f, 1f, 1f, 0f), 0, 1, new Color(1f, 1f, 1f, 0.22f), 0f);   // (Color.TRANSPARENT is white's)
+            var bs = UiKit.Box(new Color(1f, 1f, 1f, 0f), 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 0f);   // (Color.TRANSPARENT is white's)
             bs.DrawCenter = false;
             border.Panel = bs;
             c.Add(border);
@@ -811,12 +811,11 @@ namespace WolfArena.UI
             tw.Property(() => CardPosition().x, x => MoveCard(x, CardPosition().y), to.x, 0.45, 0.0, UiTween.Ease.BackOut);
             tw.Property(() => CardPosition().y, y => MoveCard(CardPosition().x, y), to.y, 0.45, 0.0, UiTween.Ease.BackOut);
             tw.Property(() => ScaleOf(card), s => card.style.scale = new Scale(new Vector2(s, s)), 1.1f, 0.45, 0.0, UiTween.Ease.BackOut);
-            var hi = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(title, 88, UiKit.ACCENT, "italic"), 8, new Color(0.06f, 0.05f, 0.03f, 0.95f)),
+            var hi = UiKit.Shadowed(UiKit.Outlined(UiKit.Label(title, 88, UiKit.TEXT, "heavy"), 8, new Color(0f, 0f, 0f, 0.55f)),
                 new Vector2(0f, 6f), new Color(0f, 0f, 0f, 0.5f));
             hi.name = "Welcome";
             hi.style.unityTextAlign = TextAnchor.UpperCenter;      // horizontal_alignment CENTER
             UiKit.Anchor(hi, 0f, 0f, 0f, 0f, 0f, to.y - 150f, boxW, to.y - 40f);
-            UiKit.CenterItalic(hi, 88);
             hi.style.transformOrigin = new TransformOrigin(boxW * 0.5f, 55f, 0f);   // pivot_offset = size * 0.5
             hi.style.opacity = 0f;
             hi.style.scale = new Scale(new Vector2(1.4f, 1.4f));
@@ -876,7 +875,7 @@ namespace WolfArena.UI
             const int n = 30;
             var px = new Color32[n * n];   // Image.fill(Color(0, 0, 0, 0))
             var pips = new[] { new Vector2(8.5f, 8.5f), new Vector2(15f, 15f), new Vector2(21.5f, 21.5f) };
-            Color ink = UiKit.INK, light = UiKit.LIGHT;
+            Color ink = UiKit.TEXT, light = UiKit.INK;
             for (int y = 0; y < n; y++)
             {
                 for (int x = 0; x < n; x++)

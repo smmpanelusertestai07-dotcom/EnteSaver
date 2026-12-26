@@ -79,7 +79,7 @@ namespace WolfArena.UI
             string word = RoomTexts.SizeWord(size);
             Row(grid, "TEAM SIZE", GStr.Format(SIZE_FMT, word.Length != 0 ? word : "SOLO", size, size), "InviteSize");
             grid.AddChild(UiKit.Label("ENTRY", 17, UiKit.TEXT_DIM, "bold"));
-            grid.AddChild(CoinsDraw.CoinLine(GStr.Format(ENTRY_FMT, fee), 19, UiKit.ACCENT, "InviteEntry"));
+            grid.AddChild(CoinsDraw.CoinLine(GStr.Format(ENTRY_FMT, fee), 19, UiKit.TEXT, "InviteEntry"));
             grid.AddChild(UiKit.Label("PRIZE POOL", 17, UiKit.TEXT_DIM, "bold"));
             grid.AddChild(CoinsDraw.GemLine(GStr.Format(POOL_FMT, ServerApi.Pool(fee, size)), 19, CoinsDraw.GEM_BLUE, "InvitePool"));   // (an open room: every place's fee at most)
             v.AddChild(UiKit.Spacer(2f));

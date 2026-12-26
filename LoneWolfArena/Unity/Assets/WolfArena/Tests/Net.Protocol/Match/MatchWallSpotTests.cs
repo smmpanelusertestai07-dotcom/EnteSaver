@@ -98,10 +98,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
                 spot.Of(new GVec3(1f, 0f, 0f), MatchStance.Prone, 0.3, 0.1, -0.2, MatchWallSpot.Reach, out _);
             }
             Once();
-            Once();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++) Once();
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+            Allocations.AssertNone("1000 times", Once, 1000);
         }
     }
 }

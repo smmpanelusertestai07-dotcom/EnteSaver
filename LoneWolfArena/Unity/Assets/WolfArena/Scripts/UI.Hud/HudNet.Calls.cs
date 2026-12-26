@@ -153,7 +153,7 @@ namespace WolfArena.UI.Hud
         {
             at = markers[i].Value;
             double solid = foes.Solid(markers[i].Key, time);
-            col = solid >= 0.0 ? UiKit.DANGER : HudTeam.SlotColor(Math.Max(MemberNumber(markers[i].Key), 1));
+            col = solid >= 0.0 ? UiKit.HIT : HudTeam.SlotColor(Math.Max(MemberNumber(markers[i].Key), 1));
             return solid >= 0.0 ? solid : 1.0;
         }
 
@@ -169,15 +169,15 @@ namespace WolfArena.UI.Hud
             {
                 Vector2 low = HUD.Project(cam, foot, vs.y);
                 float wide = Mathf.Clamp((low - head).magnitude * 0.03f, 3f * px, 8f * px);
-                ci.DrawLine(low, head, A(UiKit.INK, 0.8f * a), wide + 3f * px, true);
-                ci.DrawLine(low, head, A(UiKit.DANGER, a), wide, true);
+                ci.DrawLine(low, head, A(UiKit.GLASS, 0.8f * a), wide + 3f * px, true);
+                ci.DrawLine(low, head, A(UiKit.HIT, a), wide, true);
                 for (int i = 1; i <= 2; i++)
                 {
                     Vector2 at = Vector2.Lerp(low, head, i * 0.3f), up = (head - low) * 0.05f;
                     ci.DrawLine(at - up, at + up, A(UiKit.TEXT, a), wide, true);
                 }
             }
-            Drop(ci, head - new Vector2(0f, 9f * px), 13f * px, A(UiKit.DANGER, a), A(UiKit.INK, 0.85f * a));
+            Drop(ci, head - new Vector2(0f, 9f * px), 13f * px, A(UiKit.HIT, a), A(UiKit.GLASS, 0.85f * a));
             int fs = (int)(22f * px);
             string far = MetresText(Math.Round(Vector3.Distance(me, foot), MidpointRounding.AwayFromZero));
             float w = (float)TextW(far, fs, "bold") + 14f * px, h = 28f * px, box = 20f * px;
@@ -270,7 +270,7 @@ namespace WolfArena.UI.Hud
                     : i == 2 ? new Vector2(0f, away) : new Vector2(-away * 0.7f - w * 0.5f, 0f));
                 at.x = Mathf.Clamp(at.x, w * 0.5f + 6f, vs.x - w * 0.5f - 6f);
                 at.y = Mathf.Clamp(at.y, h * 0.5f + 6f, vs.y - h * 0.5f - 6f);
-                ci.DrawRect(new Rect(at.x - w * 0.5f, at.y - h * 0.5f, w, h), called && i == callWay ? UiKit.ACCENT : A(HUD.PLATE_INK, 0.82f));
+                ci.DrawRect(new Rect(at.x - w * 0.5f, at.y - h * 0.5f, w, h), called && i == callWay ? UiKit.ACCENT_FILL : A(HUD.PLATE_INK, 0.82f));
                 HudDraw.Text(ci, text, at, fs, UiKit.TEXT, 1, 2, "bold");
             }
         }

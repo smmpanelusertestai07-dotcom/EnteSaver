@@ -117,7 +117,7 @@ namespace WolfArena.UI
         public static readonly ReadOnlyCollection<string> NOT_SHOWN = Array.AsReadOnly(new[]
         {
             "settings_version", "mode", "difficulty", "practice", "duel", "last_pick", "graphics_auto_done", "team_size", "team_status",
-            "team_fill", "mic_mode", "speaker_mode",
+            "team_fill", "mic_mode", "speaker_mode", "bay_landing",
         });
 
         public static readonly ReadOnlyCollection<string> GRAPHICS_CHOICES = Array.AsReadOnly(new[] { "AUTO", "LOW", "MEDIUM", "HIGH", "EXTREME" });
@@ -219,8 +219,8 @@ namespace WolfArena.UI
         /// unselected segment and the sub-tab bar; the open sub-tab is a cream plate, as what is chosen in a row is.</summary>
         public static readonly Color COLUMN_BG = UiKit.TAB_DARK;
         public static readonly Color ROW_BG = UiKit.ROW;
-        public static readonly Color SEG_OFF = new Color(0.051f, 0.043f, 0.055f, 0.95f);
-        public static readonly Color SUBBAR_BG = new Color(0.192f, 0.184f, 0.196f, 0.9f);
+        public static readonly Color SEG_OFF = UiColor.WithAlpha(UiKit.GLASS, 0.76f);
+        public static readonly Color SUBBAR_BG = UiColor.WithAlpha(UiKit.GLASS, 0.76f);
         public static readonly Color SUBTAB_ON = UiKit.LIGHT;
 
         /// <summary>_ready's fade in: modulate:a from 0 to 1 over 0.18 s; open_sheet's over 0.15 s.</summary>
@@ -238,7 +238,7 @@ namespace WolfArena.UI
         public const int TONE_HOLD_MS = 3000;
 
         /// <summary>The MIC TEST meter's colour at no level (LevelMeter: green to yellow, ACCENT, at full level).</summary>
-        public static readonly Color METER_LOW = new Color(0.36f, 0.85f, 0.42f);
+        public static readonly Color METER_LOW = UiKit.TEXT;
 
         /// <summary>Visual effects' note (DISPLAY).</summary>
         public const string EFFECTS_NOTE = "All the sparks, and lights on shots and blasts from Extreme graphics; off helps weak phones";
@@ -371,7 +371,7 @@ namespace WolfArena.UI
             name = "SettingsPanel";
             UiKit.FullRect(this);
             UiLayout.SetMouseFilter(this, UiLayout.MOUSE_FILTER_STOP);
-            var shade = new UiColorRect { Color = new Color(0.02f, 0.015f, 0.025f, 0.82f) };
+            var shade = new UiColorRect { Color = UiColor.WithAlpha(UiKit.GLASS, 0.76f) };
             UiKit.FullRect(shade);
             Add(shade);
             var bg = new VisualElement { name = "PageBg" };   // the full pages' backdrop (UI.draw_page_bg)
@@ -412,7 +412,7 @@ namespace WolfArena.UI
             UiKit.Anchor(help, 0f, 1f, 0f, 1f, 18f, -136f, MENU_W - 18f, -136f + UiKit.TOUCH_MIN);
             help.Pressed += OpenHelp;
             Add(help);
-            var line = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.12f) };
+            var line = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.13f) };
             UiKit.Anchor(line, 0f, 1f, 0f, 1f, 10f, -70f, MENU_W - 10f, -69f);
             UiLayout.SetMouseFilter(line, UiLayout.MOUSE_FILTER_IGNORE);
             Add(line);
@@ -456,7 +456,7 @@ namespace WolfArena.UI
                 var s = subbar.layout.size;
                 if (!(s.x > 0f) || !(s.y > 0f)) return;
                 canvas.DrawRect(new Rect(Vector2.zero, s), SUBBAR_BG);
-                canvas.DrawRect(new Rect(0f, s.y - 1f, s.x, 1f), UiColor.WithAlpha(UiKit.ACCENT, 0.85f));
+                canvas.DrawRect(new Rect(0f, s.y - 1f, s.x, 1f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 canvas.Paint(mgc);
             };
             Add(subbar);
@@ -494,7 +494,7 @@ namespace WolfArena.UI
             resetBtn.ExpandIcon = true;
             resetBtn.IconAlignment = UiButton.HorizontalAlignment.Center;
             resetBtn.AddThemeConstantOverride("icon_max_width", 30);
-            var rs = UiKit.Chamfer(new Color(0.03f, 0.025f, 0.035f, 0.9f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 10f, new[] { "br" });
+            var rs = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.76f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 10f, new[] { "br" });
             var rp = UiKit.Chamfer(UiColor.WithAlpha(UiKit.ACCENT, 0.35f), 8, 1, UiKit.ACCENT, 10f, new[] { "br" });
             resetBtn.AddThemeStyleboxOverride("normal", rs);
             resetBtn.AddThemeStyleboxOverride("hover", rs);
@@ -605,9 +605,9 @@ namespace WolfArena.UI
             b.AddThemeStyleboxOverride("hover_pressed", on);
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("font_color", UiKit.TEXT);
-            b.AddThemeColorOverride("font_hover_color", UiKit.ACCENT);
-            b.AddThemeColorOverride("font_pressed_color", UiKit.INK);
-            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.INK);
+            b.AddThemeColorOverride("font_hover_color", UiKit.TEXT);
+            b.AddThemeColorOverride("font_pressed_color", UiKit.TEXT);
+            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.TEXT);
             b.Draw += mgc =>
             {
                 if (!b.ButtonPressed) return;
@@ -822,7 +822,7 @@ namespace WolfArena.UI
                 if (!(b.GetThemeStylebox("normal") is StyleBoxFlat st)) continue;
                 var dark = (StyleBoxFlat)st.Duplicate();
                 dark.BgColor = SEG_OFF;
-                dark.BorderColor = new Color(1f, 1f, 1f, 0.35f);
+                dark.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.34f);
                 b.AddThemeStyleboxOverride("normal", dark);
                 seg = true;
             }
@@ -851,7 +851,7 @@ namespace WolfArena.UI
                     var g = Game.Settings;
                     if (!GV.Truthy(g.Get("graphics_auto")) || GV.Int(g.Get("graphics")) != level) return;
                     var sz = b.Size;
-                    canvas.DrawRect(new Rect(sz.x * 0.3f, sz.y - 8f, sz.x * 0.4f, 3f), UiKit.ACCENT);
+                    canvas.DrawRect(new Rect(sz.x * 0.3f, sz.y - 8f, sz.x * 0.4f, 3f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                     canvas.Paint(mgc);
                 };
             }
@@ -986,7 +986,7 @@ namespace WolfArena.UI
             {
                 var b = (UiButton)graphicsSeg[i];
                 b.ButtonPressed = i == (auto ? 0 : level + 1);    // set_pressed_no_signal
-                var col = auto && i == level + 1 ? UiKit.ACCENT : UiKit.TEXT;
+                var col = auto && i == level + 1 ? UiKit.TEXT : UiKit.TEXT_DIM;
                 b.AddThemeColorOverride("font_color", col);
                 b.AddThemeColorOverride("font_hover_color", col);
                 b.MarkDirtyRepaint();
@@ -1474,8 +1474,8 @@ namespace WolfArena.UI
             tabPoints[1] = new Vector2(cx + 90f, 2f);
             tabPoints[2] = new Vector2(cx + 74f, 32f);
             tabPoints[3] = new Vector2(cx - 74f, 32f);
-            ci.DrawColoredPolygon(tabPoints, UiKit.ACCENT);
-            ci.DrawString("bold", new Vector2(cx - 90f, 25f), "MY HUD", HAlign.Center, 180f, 20, UiKit.INK);
+            ci.DrawColoredPolygon(tabPoints, UiKit.ACCENT_FILL);
+            ci.DrawString("bold", new Vector2(cx - 90f, 25f), "MY HUD", HAlign.Center, 180f, 20, UiKit.ON_ACCENT);
         }
 
         /// <summary>_edit_hud_button: "CUSTOM (node EditHud): saves the settings, then `open` opens the editor (the
@@ -1638,11 +1638,11 @@ namespace WolfArena.UI
         {
             var size = ci.Size;
             bool loop = hub != null && hub.TestLoop;
-            ci.DrawRect(new Rect(Vector2.zero, size), new Color(0f, 0f, 0f, 0.5f));
+            ci.DrawRect(new Rect(Vector2.zero, size), new Color(0f, 0f, 0f, 0.55f));
             double k = loop ? Clampd(hub.Level / 0.25, 0.0, 1.0) : 0.0;
-            ci.DrawRect(new Rect(new Vector2(2f, 2f), new Vector2((float)((size.x - 4.0) * k), size.y - 4f)), UiColor.Lerp(METER_LOW, UiKit.ACCENT, (float)k));
+            ci.DrawRect(new Rect(new Vector2(2f, 2f), new Vector2((float)((size.x - 4.0) * k), size.y - 4f)), UiColor.Lerp(METER_LOW, UiKit.TEXT, (float)k));
             float gate = (float)(Clampd(NetVoice.GATE_OPEN / 0.25, 0.0, 1.0) * (size.x - 4.0) + 2.0);
-            ci.DrawLine(new Vector2(gate, 0f), new Vector2(gate, size.y), new Color(1f, 1f, 1f, 0.6f), 1.5f);
+            ci.DrawLine(new Vector2(gate, 0f), new Vector2(gate, size.y), UiColor.WithAlpha(UiKit.LINE, 0.62f), 1.5f);
             if (!string.IsNullOrEmpty(note) && !loop)
                 HudDraw.Text(ci, note, new Vector2(0f, (float)(size.y + 12.0)), 17, UiKit.BAD, 0, 2);
             else if (loop && hub.NoInput)
@@ -1723,13 +1723,13 @@ namespace WolfArena.UI
             var layer = new VisualElement { name = "Confirm" };
             UiKit.FullRect(layer);
             UiLayout.SetMouseFilter(layer, UiLayout.MOUSE_FILTER_STOP);
-            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.62f) };
+            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.35f) };
             UiKit.FullRect(shade);
             layer.Add(shade);
             var center = new UiCenter();
             UiKit.FullRect(center);
             layer.Add(center);
-            var box = UiKit.Panel(new Color(0.085f, 0.08f, 0.075f, 0.98f), 12, 1);
+            var box = UiKit.Panel(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 12, 1);
             center.Add(box);
             var v = new UiBox(true);
             v.Separation = 16;
@@ -1778,7 +1778,7 @@ namespace WolfArena.UI
             sheet = new VisualElement { name = "Sheet" };
             UiKit.FullRect(sheet);
             UiLayout.SetMouseFilter(sheet, UiLayout.MOUSE_FILTER_STOP);
-            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.74f) };
+            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.35f) };
             UiLayout.SetMouseFilter(shade, UiLayout.MOUSE_FILTER_IGNORE);
             UiKit.FullRect(shade);
             sheet.Add(shade);

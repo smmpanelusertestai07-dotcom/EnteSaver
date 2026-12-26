@@ -6,7 +6,7 @@ namespace WolfArena.UI.Hud
 {
     internal sealed class BayMiniPlaces
     {
-        internal static readonly Color WET = new Color32(0x3C, 0x5A, 0x5E, 0xD6);       // the river's green, deeper (0.84)
+        internal static readonly Color WET = UiColor.WithAlpha(UiKit.MAP_WATER, 0.839f);       // the river's green, deeper (0.84)
         internal const double LAST_S = 10.0;                    // s: from here on the told one's edge goes bright and dim, twice a second
         internal const float DIM = 0.45f, FILL = 0.16f, TOLD_EDGE = 3f, WET_EDGE = 2f, WAY = 2f;
         internal const float EDGE_IN = 14f, DROP = 5.6f;        // the drop at the frame: 10 high

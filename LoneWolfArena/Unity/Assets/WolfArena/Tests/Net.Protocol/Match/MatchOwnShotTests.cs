@@ -27,8 +27,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
     [Category("Golden")]
     public class MatchOwnShotTests
     {
-        static object sink;
-
         static byte Gun(string id) => (byte)MatchProtocol.WeaponIds.IndexOf(id);
 
         static string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
@@ -444,58 +442,45 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(f.Client.OwnShots.HoldsScope, Is.False);
         }
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocated()
         {
-            // the client's part of a frame: a tick with the trigger held or not, a snapshot every other one that acks 8 ticks behind and
-            // tells a shot, now and then one that never came
-            var p = new MatchPrediction(Floor());
-            p.OnWelcome(Welcome());
-            var shots = new MatchOwnShots(p);
-            MatchSelf me = MatchSelf.Of(new MatchMe {
-                Fny = MatchQuant.N16(1), Flags = MeFlags.Alive | MeFlags.OnFloor, Hp = 2000, SinceShot = MatchProtocol.Ms16Max,
-                Hand = (byte)MatchKit.Gun, Gun = Gun("smg"), GunMag = 20, GunReserve = MatchProtocol.EndlessReserve, Partner = MatchProtocol.None,
-            }, 0);
-            uint seq = 0;
             int shown = 0, told = 0, refused = 0;
-            Action one = () =>
+            // a match's frames, one a call
+            Action Frames()
             {
-                var t = new MatchInputTick { Hand = (byte)MatchKit.Gun, Buttons = seq % 100 < 40 ? MatchButtons.Fire : (ushort)0 };
-                p.Sent(seq, in t);
-                if (shots.Sent(seq, out MatchOwnShot shot)) shown++;
-                if (seq % 2 == 0 && seq > 10)
+                // the client's part of a frame: a tick with the trigger held or not, a snapshot every other one that acks 8 ticks
+                // behind and tells a shot, now and then one that never came
+                var p = new MatchPrediction(Floor());
+                p.OnWelcome(Welcome());
+                var shots = new MatchOwnShots(p);
+                MatchSelf me = MatchSelf.Of(new MatchMe {
+                    Fny = MatchQuant.N16(1), Flags = MeFlags.Alive | MeFlags.OnFloor, Hp = 2000, SinceShot = MatchProtocol.Ms16Max,
+                    Hand = (byte)MatchKit.Gun, Gun = Gun("smg"), GunMag = 20, GunReserve = MatchProtocol.EndlessReserve,
+                    Partner = MatchProtocol.None,
+                }, 0);
+                uint seq = 0;
+                return () =>
                 {
-                    uint ack = seq - 8;
-                    for (uint s = ack - 1; s <= ack; s++)
-                        if (seq % 700 < 600 && p.ShotAt(s, out MatchShotLine line) && shots.Told(s, line.Weapon, out shot)) told++;
-                    p.OnSnapshot(in me, ack, MatchPhase.Fight);
-                    shots.Taken(ack);
-                    while (shots.Refused(out shot)) refused++;
-                }
-                seq++;
-            };
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024) Assert.That(Allocated(one, 4000), Is.EqualTo(0), "bytes allocated by 4000 frames");
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOthersTests).
-                one();
-                Assert.That(() => { for (int i = 0; i < 4000; i++) one(); },
-                    UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "4000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                    + " of 4096 bytes on this runtime");
-#endif
+                    var t = new MatchInputTick { Hand = (byte)MatchKit.Gun, Buttons = seq % 100 < 40 ? MatchButtons.Fire : (ushort)0 };
+                    p.Sent(seq, in t);
+                    if (shots.Sent(seq, out MatchOwnShot shot)) shown++;
+                    if (seq % 2 == 0 && seq > 10)
+                    {
+                        uint ack = seq - 8;
+                        for (uint s = ack - 1; s <= ack; s++)
+                            if (seq % 700 < 600 && p.ShotAt(s, out MatchShotLine line) && shots.Told(s, line.Weapon, out shot)) told++;
+                        p.OnSnapshot(in me, ack, MatchPhase.Fight);
+                        shots.Taken(ack);
+                        while (shots.Refused(out shot)) refused++;
+                    }
+                    seq++;
+                };
             }
+            Action before = Frames();
+            for (int i = 0; i < 700; i++) before();     // (a match before this one: what the program makes once is no frame's)
+            shown = told = refused = 0;
+            Allocations.AssertNone("4000 frames", Frames(), 4000);
             TestContext.WriteLine(shown + " shown, " + told + " told, " + refused + " refused");
             Assert.That(shown, Is.GreaterThan(50));
             Assert.That(told, Is.GreaterThan(50));

@@ -1,0 +1,7 @@
+# WHICH COMMIT'S MATCH SERVER A NEW MACHINE RUNS (HOUSE.txt, AWS): the one that the app on the phones was built from. This
+# is the only place that says it. "this": the commit of this file itself. Else all 40 characters of the app's commit; it
+# has to be in this repository. A machine that runs already takes another one by the order run (HOUSE.txt, ORDERS).
+commit this
+# The world that the machine reports to once it is joined (job.sh; the live one, whose address every app has). Another one
+# is never written here, for this is public: it goes to GitHub as the secret HOUSE_API.
+api https://wa-api.wolfarena.workers.dev

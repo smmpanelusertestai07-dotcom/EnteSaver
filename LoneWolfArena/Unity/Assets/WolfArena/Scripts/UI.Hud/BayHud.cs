@@ -12,8 +12,8 @@ namespace WolfArena.UI.Hud
 {
     public sealed partial class BayHud
     {
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 214), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x4F, 0xD8, 0xCC, 255);
-        static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Vermilion = new Color32(0xE8, 0x45, 0x2C, 255), Quiet = new Color32(0xB9, 0xC4, 0xC2, 255);
+        static readonly Color Ink = UiColor.WithAlpha(UiKit.GLASS, 0.839f), Cream = UiKit.TEXT, Teal = UiKit.OURS;
+        static readonly Color Marigold = UiKit.TEXT, Vermilion = UiKit.BAD, Quiet = UiKit.TEXT_DIM;
         static readonly string[] Clocks = new string[601];
 
         readonly HUD hud;
@@ -116,7 +116,7 @@ namespace WolfArena.UI.Hud
                 return;
             float w = (float)HudDraw.TextWidth(ci, what, small, "bold") + small * 1.2f, h = small * 1.35f;
             ci.DrawRect(new Rect(r.center.x - w * 0.5f, r.yMax + 2f, w, h), here ? Marigold : Ink);
-            HudDraw.Text(ci, what, new Vector2(r.center.x, r.yMax + 2f + h * 0.5f), small, here ? new Color32(0x0E, 0x23, 0x29, 255) : (Color32)Teal, 1, 0, "bold");
+            HudDraw.Text(ci, what, new Vector2(r.center.x, r.yMax + 2f + h * 0.5f), small, here ? UiKit.INK : (Color32)Teal, 1, 0, "bold");
         }
 
         void DrawDry(ICanvas2D ci)

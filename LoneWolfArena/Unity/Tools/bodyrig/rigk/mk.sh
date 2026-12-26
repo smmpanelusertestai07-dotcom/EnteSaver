@@ -3,7 +3,7 @@
 cd "$(dirname "$0")"; K=$PWD; T=$(cd ../../../Assets/WolfArena && pwd)
 rm -rf src && mkdir -p src/Scripts/Game/Fighters src/Tests/Core.Rules/Character src/Tests/Game/Fighters gen
 cp -r $T/Scripts/Core $T/Scripts/Core.Rules src/Scripts/ && cp $T/Scripts/Game/Fighters/CharacterModel*.cs $T/Scripts/Game/Fighters/GunParts.cs src/Scripts/Game/Fighters/
-cp $T/Tests/Core.Rules/Allocations.cs src/Tests/Core.Rules/
+cp $T/Tests/Core/Allocations.cs src/Tests/Core.Rules/
 python3 -I - <<'PY'
 import re
 b='src/Scripts/Core.Rules/Character/'

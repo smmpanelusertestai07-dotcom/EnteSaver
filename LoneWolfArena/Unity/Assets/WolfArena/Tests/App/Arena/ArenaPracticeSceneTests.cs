@@ -252,11 +252,10 @@ namespace WolfArena.App.Tests
             public bool ResultWon() => throw Unexpected(nameof(ResultWon));
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) =>
+                IReadOnlyDictionary<string, int> cooldown = null) =>
                 Picks.Add("OpenWeaponPick " + preselect + " " + seconds.ToString(CultureInfo.InvariantCulture));
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) => throw Unexpected(nameof(WatchWeaponPick));
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) => throw Unexpected(nameof(WatchWeaponPick));
 
             public void CloseWeaponPick() => Picks.Add("CloseWeaponPick");
             public string WeaponPicking() => throw Unexpected(nameof(WeaponPicking));

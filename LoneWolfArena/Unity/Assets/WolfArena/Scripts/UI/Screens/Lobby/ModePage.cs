@@ -46,7 +46,7 @@ namespace WolfArena.UI
 
         /// <summary>The words of a row: where they begin, and their sizes.</summary>
         const float ROW_LEFT = 22f;
-        const int TITLE_SIZE = 32, HINT_SIZE = 17;
+        const int TITLE_SIZE = 30, HINT_SIZE = 17;
 
         /// <summary>The frame of the chosen row, beside its teal bar.</summary>
         public const float ROW_FRAME = 2f;
@@ -187,6 +187,7 @@ namespace WolfArena.UI
         {
             b.CustomMinimumSize = new Vector2(0f, b.CustomMinimumSize.y);
             Share(b, 1f);
+            UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_EXPAND_FILL);      // (the row gives a child its share by this flag)
             b.AddThemeFontSizeOverride(20);
             b.AddThemeConstantOverride("icon_max_width", 22);
             b.AddThemeConstantOverride("h_separation", 8);
@@ -254,7 +255,7 @@ namespace WolfArena.UI
         public static void DrawRow(ICanvas2D ci, string m, bool chosen, bool hot)
         {
             var s = ci.Size;
-            Color on = chosen ? hot ? UiColor.Lightened(UiKit.CARD, 0.08f) : UiKit.CARD : hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK;
+            Color on = chosen ? hot ? UiColor.Lightened(UiColor.WithAlpha(UiKit.LINE, 0.13f), 0.08f) : UiColor.WithAlpha(UiKit.LINE, 0.13f) : hot ? UiColor.WithAlpha(UiKit.CARD, 0.7f) : UiKit.TAB_DARK;
             UiKit.HeroPoints(new Rect(Vector2.zero, s), 10f, plate);
             ci.DrawColoredPolygon(plate, on);
             var art = RowArtOf(m);
@@ -279,7 +280,7 @@ namespace WolfArena.UI
             }
             if (!chosen)
             {
-                ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), new Color(1f, 1f, 1f, 0.16f));
+                ci.DrawRect(new Rect(0f, s.y - 2f, s.x, 2f), UiColor.WithAlpha(UiKit.LINE, 0.16f));
                 return;
             }
             UiKit.HeroPoints(new Rect(ROW_FRAME * 0.5f, ROW_FRAME * 0.5f, s.x - ROW_FRAME, s.y - ROW_FRAME), 10f, plate);
@@ -328,7 +329,7 @@ namespace WolfArena.UI
             for (int i = 0; i < 5; i++)
                 line[i] = plate[i];
             line[5] = plate[0];
-            ci.DrawPolyline(line, UiColor.WithAlpha(UiKit.TEXT, 0.4f), 1.5f, true);
+            ci.DrawPolyline(line, UiColor.WithAlpha(UiKit.LINE, 0.4f), 1.5f, true);
         }
 
         /// <summary>The page's ground at the picture's corner (UiKit.DrawPageBg's ramp there).</summary>

@@ -47,7 +47,7 @@ namespace WolfArena.UI
             frame.OnBack = no;
             VisualElement modal = frame.Modal;
             v.AddChild(Wrapped("AdultWhy", CoinsTexts.AdultWhy(what), 20, UiKit.TEXT));
-            Label note = Wrapped("AdultNote", "", 17, UiKit.ACCENT);
+            Label note = Wrapped("AdultNote", "", 17, UiKit.TEXT);
             v.AddChild(note);
             var row = new UiBox(false) { Alignment = UiBox.AlignmentMode.Center };
             row.Separation = 24;
@@ -58,7 +58,7 @@ namespace WolfArena.UI
             yea.Pressed += () =>
             {
                 nay.Disabled = yea.Disabled = true;
-                note.style.color = UiKit.ACCENT;
+                note.style.color = UiKit.TEXT;
                 note.text = CoinsTexts.SENDING;
                 api.SayAdult(r =>
                 {

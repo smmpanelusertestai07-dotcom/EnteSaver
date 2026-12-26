@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// One gun turning over a dark wet plate. Show(id) reads it over the next frames (the shape and its colour, then the rest) and
+    /// One gun turning in a pool of quiet light, its soft shadow under it, clear all round (the page shows through). Show(id) reads it over the next frames (the shape and its colour, then the rest) and
     /// swaps it in; Step places it for this frame (nothing is allocated); Dispose frees all of it. Without a graphics device,
     /// or outside play, there is no picture (Film is null).
     /// </summary>
@@ -26,16 +26,14 @@ namespace WolfArena.UI
         public const int FILM_W = 1000, FILM_H = 420;
         public const float FOV = 13f, EYE_DOWN = 7f;
         /// <summary>How much of the window's width and height a gun may fill, and where its middle hangs (from the bottom).</summary>
-        public const float WIDE = 0.86f, HIGH = 0.74f, MIDDLE = 0.555f;
-        /// <summary>The plate lies this share of the window's height under the gun.</summary>
-        public const float GAP = 0.045f;
-        /// <summary>How far down the plate still shows it (a share of the window's height).</summary>
-        public const float DEEP = 0.24f;
+        public const float WIDE = 0.88f, HIGH = 0.76f, MIDDLE = 0.53f;
+        /// <summary>The shadow lies this share of the window's height under the gun.</summary>
+        public const float GAP = 0.05f;
         /// <summary>A gun just shown comes up out of the dark (s).</summary>
         public const double LIGHTS_UP_S = 0.35;
 
-        static readonly int SHOWN = Shader.PropertyToID("_Shown"), FLOOR = Shader.PropertyToID("_Floor"),
-            MIRROR = Shader.PropertyToID("_Mirror"), DEPTH = Shader.PropertyToID("_Depth"), WINDOW = Shader.PropertyToID("_Window");
+        static readonly int SHOWN = Shader.PropertyToID("_Shown"), WINDOW = Shader.PropertyToID("_Window"),
+            HALF = Shader.PropertyToID("_Half"), GLOW = Shader.PropertyToID("_Glow"), SHADE = Shader.PropertyToID("_Shade");
 
         static readonly VertexAttributeDescriptor[] CORNER =
         {
@@ -48,9 +46,9 @@ namespace WolfArena.UI
 
         GameObject root;
         Camera camera;
-        Transform pivot, shape, below, belowPivot, belowShape;
-        Material skin, wet, ground;
-        MeshFilter gunMesh, wetMesh;
+        Transform pivot, shape;
+        Material skin, ground;
+        MeshFilter gunMesh;
         Mesh mesh, back;
         Texture2D colour, mask;
         RenderTexture film;
@@ -59,7 +57,7 @@ namespace WolfArena.UI
         Mesh nextMesh;
         Vector3 nextFull;
         int step;
-        float floorAt;                  // the plate's place in the window, from the gun's middle (a share of its height)
+        float floorAt;                  // the shadow's place in the window, from the gun's middle (a share of its height)
         double light;
 
         /// <summary>The picture; null without one.</summary>
@@ -95,7 +93,7 @@ namespace WolfArena.UI
             step = 0;
         }
 
-        /// <summary>One frame: the next part of a gun on its way, then the gun, its reflection and the eye where they are now.</summary>
+        /// <summary>One frame: the next part of a gun on its way, then the gun, its shadow and the eye where they are now.</summary>
         public void Step(double delta)
         {
             if (next.Length != 0)
@@ -137,20 +135,16 @@ namespace WolfArena.UI
             (nextMesh, nextColour) = (null, null);
             Gun = next;
             next = "";
-            gunMesh.sharedMesh = wetMesh.sharedMesh = mesh;
-            foreach (Material m in new[] { skin, wet })
-            {
-                m.SetTexture("_Base", colour);
-                m.SetTexture("_Mask", mask);
-            }
+            gunMesh.sharedMesh = mesh;
+            skin.SetTexture("_Base", colour);
+            skin.SetTexture("_Mask", mask);
             // (its corners' numbers run from 0 to 1 over its longest side)
             float longest = Mathf.Max(nextFull.x, Mathf.Max(nextFull.y, nextFull.z));
-            shape.localPosition = belowShape.localPosition = -nextFull * 0.5f;
-            shape.localScale = belowShape.localScale = Vector3.one * longest;
+            shape.localPosition = -nextFull * 0.5f;
+            shape.localScale = Vector3.one * longest;
             Turn.Start();
             light = 0.0;
-            // so near that it fills the window as far as it may, one way or the other
-            float tall = Mathf.Max(nextFull.y / HIGH, nextFull.x / WIDE * FILM_H / FILM_W);
+            float tall = Tall(nextFull);
             float away = tall * 0.5f / Mathf.Tan(FOV * 0.5f * Mathf.Deg2Rad);
             Filled = nextFull.x / (tall * FILM_W / FILM_H);
             var down = Quaternion.Euler(EYE_DOWN, 0f, 0f);
@@ -159,12 +153,12 @@ namespace WolfArena.UI
             camera.nearClipPlane = Mathf.Max(0.05f, away - longest * 0.75f);
             camera.farClipPlane = away + longest * 0.9f;
             float floor = -nextFull.y * 0.5f - tall * GAP;
-            below.localPosition = new Vector3(0f, 2f * floor, 0f);
             floorAt = floor * Mathf.Cos(EYE_DOWN * Mathf.Deg2Rad) / tall;
-            skin.SetFloat(FLOOR, HOME.y + floor);
-            wet.SetFloat(FLOOR, HOME.y + floor);
-            wet.SetFloat(DEPTH, tall * DEEP);
         }
+
+        /// <summary>The window's height (m) for a gun of the size `full` (long, high, wide): so near that it fills the window as far as it
+        /// may, one way or the other.</summary>
+        public static float Tall(Vector3 full) => Mathf.Max(full.y / HIGH, full.x / WIDE * FILM_H / FILM_W);
 
         // The shape in the file `id`, and the box it fills (m); null when there is none.
         static Mesh Shape(string id, out Vector3 full)
@@ -219,17 +213,12 @@ namespace WolfArena.UI
             root = new GameObject("GunView") { hideFlags = HideFlags.DontSave };
             root.transform.position = HOME;
             skin = new Material(Resources.Load<Shader>("GunShow")) { name = "Gun" };
-            wet = new Material(skin) { name = "Gun in the wet plate" };
-            wet.SetFloat(MIRROR, 1f);
             ground = new Material(Resources.Load<Shader>("GunGround")) { name = "Gun ground" };
+            ground.SetColor(GLOW, UiKit.CARD);
+            ground.SetColor(SHADE, UiKit.PAGE_BOTTOM);
             pivot = Child(root.transform, "Gun");
             shape = Child(pivot, "Shape");
             gunMesh = Drawn(shape, skin);
-            below = Child(root.transform, "Below");
-            below.localScale = new Vector3(1f, -1f, 1f);
-            belowPivot = Child(below, "Gun");
-            belowShape = Child(belowPivot, "Shape");
-            wetMesh = Drawn(belowShape, wet);
             Transform far = Child(root.transform, "Ground");
             back = new Mesh { name = "Gun ground", vertices = new[] { new Vector3(-1f, -1f), new Vector3(-1f, 3f), new Vector3(3f, -1f) } };
             back.triangles = new[] { 0, 1, 2 };
@@ -239,7 +228,7 @@ namespace WolfArena.UI
             camera = eye.gameObject.AddComponent<Camera>();
             camera.fieldOfView = FOV;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = UiKit.INK;
+            camera.backgroundColor = Color.clear;
             camera.cullingMask = 1 << ModelHeroView.LAYER;
             camera.allowHDR = false;
             film = new RenderTexture(FILM_W, FILM_H, 24, RenderTextureFormat.ARGB32) { name = "GunView", antiAliasing = 4 };
@@ -272,10 +261,9 @@ namespace WolfArena.UI
         void Place()
         {
             var stands = Quaternion.Euler(0f, (float)Turn.Yaw, 0f);
-            pivot.localRotation = belowPivot.localRotation = Quaternion.AngleAxis((float)Turn.Tip, Vector3.right) * stands;
+            pivot.localRotation = Quaternion.AngleAxis((float)Turn.Tip, Vector3.right) * stands;
             float on = (float)(light * light * (3.0 - 2.0 * light));
             skin.SetFloat(SHOWN, on);
-            wet.SetFloat(SHOWN, on);
             // closer: the same eye through a longer glass, moved toward the tapped place
             float zoom = (float)Turn.Zoom;
             Vector2 look = Turn.Look;
@@ -283,9 +271,10 @@ namespace WolfArena.UI
             var from = new Vector2(look.x, look.y - (MIDDLE - 0.5f));       // (the window's middle from the gun's, in windows)
             float x = from.x * 2f * side * zoom, y = from.y * 2f * half * zoom;
             camera.projectionMatrix = Matrix4x4.Frustum(x - side, x + side, y - half, y + half, camera.nearClipPlane, camera.farClipPlane);
-            var window = new Vector4(from.x, from.y, zoom, floorAt);
-            ground.SetVector(WINDOW, window);
-            wet.SetVector(WINDOW, window);
+            ground.SetVector(WINDOW, new Vector4(from.x, from.y, zoom, floorAt));
+            // (the shadow is as long as the gun is now: it turns with it)
+            float turned = Mathf.Abs(Mathf.Cos((float)Turn.Yaw * Mathf.Deg2Rad));
+            ground.SetFloat(HALF, (float)Filled * 0.5f * Mathf.Lerp(0.22f, 1f, turned));
         }
 
         // ------------------------------------------------------------------ the end
@@ -324,7 +313,6 @@ namespace WolfArena.UI
             Free(ref colour);
             Free(ref mask);
             Free(ref skin);
-            Free(ref wet);
             Free(ref ground);
             Free(ref root);
             Gun = wanted = "";

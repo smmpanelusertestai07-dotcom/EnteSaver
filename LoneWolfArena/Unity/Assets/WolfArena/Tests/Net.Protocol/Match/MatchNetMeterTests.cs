@@ -308,20 +308,18 @@ namespace WolfArena.Net.Protocol.Tests.Match
             MatchNetMeter meter = f.Meter;
             MatchNetReading r = f.R;
             double now = f.Now;
+            int i = 0;
             meter.Step(in r, now);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 40; i++)
+            Allocations.AssertNone("40 frames", () =>
             {
                 now += 0.5;
                 r.Frames++;
                 r.Snapshots++;
                 r.Tick += 2;
-                r.PastNewest += i % 3;
+                r.PastNewest += i++ % 3;
                 r.Pongs++;
                 meter.Step(in r, now);
-            }
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(bytes, Is.EqualTo(0));
+            }, 40, warm: false);
         }
     }
 }

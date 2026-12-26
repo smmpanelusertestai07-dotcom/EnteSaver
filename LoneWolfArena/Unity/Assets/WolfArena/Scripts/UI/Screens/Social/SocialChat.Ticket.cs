@@ -27,7 +27,7 @@ namespace WolfArena.UI
 
         const float TICKET_W = 372f, TICKET_H = 96f, TICKET_STUB = 132f, TICKET_NOTCH = 7f;
         static readonly float[] TORN = { 5f, 1f, 6f, 2f, 7f, 3f, 0f, 5f, 2f, 6f, 1f, 4f, 0f };     // its left edge, torn off a block
-        static readonly Color TICKET_GREY = new Color(0.6f, 0.61f, 0.59f);
+        static readonly Color TICKET_GREY = UiColor.WithAlpha(UiKit.GLASS, 0.84f);
 
         /// <summary>One ticket on the screen: its room, and what it says now.</summary>
         sealed class Ticket
@@ -139,16 +139,16 @@ namespace WolfArena.UI
                 paper.Add(new Vector2(TORN[i], h * i / (TORN.Length - 1)));
             paper.Add(new Vector2(w, h));
             paper.Add(new Vector2(w, 0f));
-            ci.DrawColoredPolygon(paper, late ? TICKET_GREY : UiKit.LIGHT);
+            ci.DrawColoredPolygon(paper, late ? TICKET_GREY : UiColor.WithAlpha(UiKit.CARD, 0.92f));
             // where the stub is torn off: a notch above and below, a row of holes between
             ci.DrawCircle(new Vector2(fold, 0f), TICKET_NOTCH, UiKit.CHAT_BG);
             ci.DrawCircle(new Vector2(fold, h), TICKET_NOTCH, UiKit.CHAT_BG);
-            Color hole = UiKit.INK, small = UiKit.INK;
+            Color hole = UiKit.TEXT, small = UiKit.TEXT;
             hole.a = 0.4f;
             small.a = 0.8f;
             for (float y = TICKET_NOTCH + 6f; y < h - TICKET_NOTCH - 2f; y += 8f)
                 ci.DrawCircle(new Vector2(fold, y), 1.5f, hole);
-            HudDraw.Text(ci, TICKET_KIND, new Vector2(20f, 26f), 22, UiKit.INK, 0, 0, "heavy");
+            HudDraw.Text(ci, TICKET_KIND, new Vector2(20f, 26f), 22, UiKit.TEXT, 0, 0, "heavy");
             bool named = t.Hall.Length != 0;
             if (named)
                 HudDraw.Text(ci, t.Hall, new Vector2(20f, 50f), 17, small, 0, 0, "bold");

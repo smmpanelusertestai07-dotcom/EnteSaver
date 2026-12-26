@@ -839,29 +839,18 @@ namespace WolfArena.Server.Tests
             }
             for (int i = 0; i < 50; i++)
                 Frame();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                Frame();
-            long lobbyBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Allocations.AssertNone("100 frames of follow_paid, room_paid, _beat and result_due in the lobby", Frame, 100);
             cloud.StartedCode = "222222";
             api.MatchStarting(cloud);
             for (int i = 0; i < 50; i++)
                 Frame();
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                Frame();
-            long matchBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(lobbyBytes == 0 && matchBytes == 0 && !api.Paid.IsEmpty() && api.ResultDue() && http.Sent.Count == 0, Is.True,
-                "frame: follow_paid, room_paid, _beat and result_due allocate nothing (" + GV.Str(lobbyBytes) + ", " + GV.Str(matchBytes) + " bytes)");
+            Allocations.AssertNone("100 frames of them in a match", Frame, 100);
+            Assert.That(!api.Paid.IsEmpty() && api.ResultDue() && http.Sent.Count == 0, Is.True, "the challenge is held, its result due, nothing was sent");
             api.ReportResult(1, false, null);        // (no answer: its vote kept for its next try, ResultOut)
             for (int i = 0; i < 50; i++)
                 Frame();
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                Frame();
-            long keptBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(keptBytes == 0 && api.ResultOut.Count == 1 && http.Sent.Count == 1, Is.True,
-                "frame: a paid result kept until its next try (ResendResults) allocates nothing (" + GV.Str(keptBytes) + " bytes)");
+            Allocations.AssertNone("100 frames with a paid result kept until its next try (ResendResults)", Frame, 100);
+            Assert.That(api.ResultOut.Count == 1 && http.Sent.Count == 1, Is.True, "it is kept, sent once");
             Golden.NeedCards(names);
             Golden.NeedBlocked(names);
             api.TakeInvites(List(Dict("tid", "i1", "host", "h", "host_name", "H", "name", "R", "code", "1", "fee", 5L, "size", 1L, "invited", clock.UnixMs)));
@@ -870,14 +859,8 @@ namespace WolfArena.Server.Tests
                 api.NextInvite(true);
                 names.IsBlocked("h");
             }
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                api.NextInvite(true);
-            long inviteBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                names.IsBlocked("h");                // (Game.is_blocked, next_invite's call of it for its one card: the data lane's)
-            long blockedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            long inviteBytes = Allocations.Bytes(() => api.NextInvite(true), 100);
+            long blockedBytes = Allocations.Bytes(() => names.IsBlocked("h"), 100);   // (Game.is_blocked, next_invite's call of it for its one card: the data lane's)
             Assert.That(inviteBytes - blockedBytes == 0 && api.Invites.Count == 1, Is.True,
                 "frame: next_invite while busy allocates nothing but what GameState.IsBlocked does (" + GV.Str(inviteBytes) + " - " + GV.Str(blockedBytes) + " bytes)");
         }

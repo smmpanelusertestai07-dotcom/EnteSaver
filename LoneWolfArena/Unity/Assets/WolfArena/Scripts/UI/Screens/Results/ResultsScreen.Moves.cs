@@ -119,7 +119,9 @@ namespace WolfArena.UI
             if (nearer != null)
             {
                 float near = ResultsTimes.Grown(at + lead);
-                nearer.style.scale = new Scale(new Vector3(near, near, 1f));
+                // (at the end no scale at all: a style takes a value for the same one if it differs by less than 0.00001, so the last small
+                // steps to 1 would never arrive and the hall would stay a scaled picture)
+                nearer.style.scale = at + lead >= ResultsTimes.MOVE_S ? new StyleScale(StyleKeyword.Null) : new Scale(new Vector3(near, near, 1f));
                 if (!posed && at + lead >= ResultsTimes.MOVE_S)
                 {
                     posed = true;

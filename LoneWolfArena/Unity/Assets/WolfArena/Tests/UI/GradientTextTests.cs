@@ -11,7 +11,7 @@ namespace WolfArena.UI.Tests
     public sealed class GradientTextTests
     {
         // the title (results_screen.gd: 80 px, 118 of the fade in a 96 px line): its capitals, between their top edge and the baseline
-        const float HEIGHT = 118f, TOP = 16f, BASE = 72f;
+        const float HEIGHT = 118f, TOP = 20.7f, BASE = 75.5f;
 
         /// The shader's own line: smoothstep(0.25, 0.8, clamp(y / height, 0, 1)).
         [TestCase(0f, 0f)]
@@ -68,7 +68,7 @@ namespace WolfArena.UI.Tests
         {
             using (var fonts = new UiFonts())
             {
-                var face = fonts.FontAsset("italic").faceInfo;
+                var face = fonts.FontAsset("heavy").faceInfo;
                 float scale = 80f / face.pointSize;
                 Assert.That((face.ascentLine - face.descentLine) * scale, Is.EqualTo(96f).Within(0.6f), "one line fills the title's box, y 52 to 148");
                 Assert.That(face.ascentLine * scale, Is.EqualTo(ResultsRules.TITLE_BASE).Within(0.6f));

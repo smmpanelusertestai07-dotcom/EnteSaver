@@ -411,11 +411,7 @@ namespace WolfArena.Net.Protocol.Tests.Social
             for (int i = 0; i < 50; i++)
                 Frame();                              // (warm: the first calls' own costs)
             Assert.That(a.TeamLineMates(), Is.EqualTo((1L, 1L)), "BRAVO takes TEAM lines");
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                Frame();
-            long made = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.That(made, Is.EqualTo(0L), "1000 frames of the HUD's reads (" + sum + ")");
+            Allocations.AssertNone("1000 frames of the HUD's reads", Frame, 1000);
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)
@@ -653,16 +649,15 @@ namespace WolfArena.Net.Protocol.Tests.Social
 
             m.R.Run(31.0);                            // (the HUD's frame: nothing made)
             Cloud a = m.A.C;
-            long sum = 0;
+            long sum = 0, frame = 0;
             for (int i = 0; i < 50; i++)
                 sum += a.TalkToAll() && a.NoStrangerInTalk() ? 1 : 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-            {
-                a.TickMatchTalk(m.R.Clock.TicksMs + i * 16L);
-                sum += a.TalkToAll() && a.NoStrangerInTalk() ? 1 : 0;
-            }
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0L), "1000 frames (" + sum + ")");
+            if (Allocations.Counts)                   // (this test runs on a phone too: no runtime of Unity's counts)
+                Allocations.AssertNone("1000 frames", () =>
+                {
+                    a.TickMatchTalk(m.R.Clock.TicksMs + frame++ * 16L);
+                    sum += a.TalkToAll() && a.NoStrangerInTalk() ? 1 : 0;
+                }, 1000, warm: false);
         }
 
         [Test, Category("NotOnThePhone")]   // (repeats: the app's other tests run its code)

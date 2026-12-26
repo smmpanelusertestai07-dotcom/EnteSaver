@@ -1,5 +1,6 @@
-// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, with what it does in a fight;
-// MAKE IT MY GUN: the gun pick opens on it from then on; and TRY IT: the training with that gun in hand, and back to it.
+// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, and its name: nothing to
+// study. MAKE IT MY GUN: the gun pick opens on it from then on; TRY IT: the training with that gun in hand, which
+// shows what no table does, and back to it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,11 +14,11 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// GUNS, a page over the lobby (LobbyDialogs.Host: the X, Android back and a window that opens close it like every page). The
-    /// numbers are the fight's own (GunFacts), the names the table's; nothing is locked and nothing is for sale here.
+    /// names are the table's; nothing is locked and nothing is for sale here.
     /// </summary>
     public sealed class GunsPage : VisualElement
     {
-        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", MAKE_MINE = "MAKE IT MY GUN", MINE = "MY GUN", ROUNDS = "ROUNDS", ICON = "v_guns";
+        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", MAKE_MINE = "MAKE IT MY GUN", MINE = "MY GUN", ICON = "v_guns";
 
         /// <summary>The card of a gun that was just made one's own grows by so much and goes back, each way so long (s).</summary>
         public const float POP = 0.08f;
@@ -26,13 +27,13 @@ namespace WolfArena.UI
         readonly Lobby lobby;
         readonly VisualElement inner;
         readonly GunWindow window;
-        readonly Label gunName, advice, magazine, rounds;
-        readonly Canvas2D bars, facts, mine;
+        readonly Label gunName;
+        readonly Canvas2D mine;
         readonly UiButton tryIt, makeMine;
         readonly List<UiButton> tabs = new List<UiButton>();
         readonly List<UiButton> cards = new List<UiButton>();
         List<string> guns = new List<string>();
-        int columns = 2, group = -1;
+        int group = -1;
         UiButton popping;
         double popped;
 
@@ -95,7 +96,7 @@ namespace WolfArena.UI
             for (int k = 0; k < GunWords.CLASSES.Count; k++)
             {
                 int at = k;
-                UiButton tab = UiKit.SideTab(GunWords.CLASSES[k].word, false, 20, new Vector2(GunsLayout.TAB_W, GunsLayout.TAB_H));
+                UiButton tab = UiKit.SideTab(GunWords.CLASSES[k].word, false, GunsLayout.TAB_TEXT, new Vector2(GunsLayout.TAB_W, GunsLayout.TAB_H));
                 tab.name = "GunClass_" + GunWords.CLASSES[k].of;
                 Put(tab, GunsLayout.Tab(k));
                 tab.Pressed += () => ShowClass(at);
@@ -104,19 +105,20 @@ namespace WolfArena.UI
             }
             window = new GunWindow(View);
             inner.Add(window);
-            gunName = Word("GunName", 42, UiKit.TEXT, "heavy", TextAnchor.MiddleLeft);
-            advice = Word("GunAdvice", 21, UiKit.AMBER, "bold", TextAnchor.MiddleLeft);
-            magazine = Word("GunMagazine", 38, UiKit.TEXT, "heavy", TextAnchor.MiddleRight);
-            rounds = Word("GunRounds", 16, UiKit.TEXT_DIM, "bold", TextAnchor.MiddleRight);
-            rounds.text = ROUNDS;
-            bars = Drawing("GunBars", ci => GunBars.Draw(ci, new Rect(Vector2.zero, bars.Size), GunFacts.For(Gun), columns, GunsLayout.BAR_ROW, 18));
-            facts = Drawing("GunFacts", ci => GunFactsDraw.Draw(ci, new Rect(Vector2.zero, facts.Size), GunFacts.For(Gun)));
-            makeMine = UiKit.HeroButton(MAKE_MINE, 26, new Vector2(GunsLayout.MINE_LEAST, GunsLayout.TRY_H), "light");
+            gunName = UiKit.Label("", 58, UiKit.TEXT, "heavy");
+            gunName.name = "GunName";
+            gunName.pickingMode = PickingMode.Ignore;
+            gunName.style.unityTextAlign = TextAnchor.MiddleLeft;
+            gunName.style.position = Position.Absolute;
+            inner.Add(gunName);
+            makeMine = UiKit.HeroButton(MAKE_MINE, 32, new Vector2(GunsLayout.MINE_W, GunsLayout.BUTTON_H), "light");
             makeMine.name = "GunMakeMine";
             makeMine.Pressed += MakeMine;
             inner.Add(makeMine);
-            mine = Drawing("GunMine", DrawMine);
-            tryIt = UiKit.HeroButton(TRY, 30, new Vector2(GunsLayout.TRY_LEAST, GunsLayout.TRY_H));
+            mine = new Canvas2D { name = "GunMine" };
+            mine.Draw += DrawMine;
+            inner.Add(mine);
+            tryIt = UiKit.HeroButton(TRY, 38, new Vector2(GunsLayout.TRY_W, GunsLayout.BUTTON_H));
             tryIt.name = "GunTry";
             tryIt.Pressed += TryIt;
             inner.Add(tryIt);
@@ -137,7 +139,7 @@ namespace WolfArena.UI
                 group = of;
                 guns = GunWords.GunsOf(of);
                 for (int k = 0; k < tabs.Count; k++)
-                    UiKit.StyleSideTab(tabs[k], k == of);
+                    StyleTab(tabs[k], k == of);
                 foreach (UiButton card in cards)
                 {
                     lobby.ForgetDrawn(card);
@@ -161,14 +163,9 @@ namespace WolfArena.UI
             if (string.Equals(id, Gun, StringComparison.Ordinal))
                 return;
             Gun = id;
-            WeaponDef gunDef = Weapons.DefOrDefault(id);
-            gunName.text = gunDef.Name;
-            advice.text = GunWords.Advice(id);
-            magazine.text = UiKit.IntText(gunDef.Mag);
+            gunName.text = Weapons.DefOrDefault(id).Name;
             foreach (UiButton card in cards)
                 lobby.RedrawOf(card);
-            bars.QueueRedraw();
-            facts.QueueRedraw();
             ShowMine();
             View.Show(id);
         }
@@ -234,45 +231,59 @@ namespace WolfArena.UI
 
         // ------------------------------------------------------------------ its look
 
-        static readonly Color PLATE = UiColor.WithAlpha(UiKit.TAB_DARK, 0.55f), CHOSEN = UiColor.WithAlpha(UiKit.CARD, 0.95f),
-            HELD = UiColor.WithAlpha(UiKit.CARD, 0.7f);
+        // (a card stands out from the page, chosen or not; the chosen one is teal, as in the gun pick of a match)
+        static readonly Color PLATE = UiColor.WithAlpha(UiKit.LINE, 0.13f), HELD = UiColor.WithAlpha(UiKit.LINE, 0.13f), CHOSEN = UiColor.Lerp(UiColor.WithAlpha(UiKit.LINE, 0.13f), UiKit.ACCENT, 0.3f);
 
         void DrawCard(ICanvas2D ci, UiButton b, string id)
         {
             var r = new Rect(Vector2.zero, GunsLayout.Card(0).size);
             bool on = string.Equals(id, Gun, StringComparison.Ordinal);
-            HudDraw.CutPlate(ci, r, 10.0, on ? CHOSEN : b.ButtonPressed ? HELD : PLATE);
-            Picture(ci, id, new Rect(r.x + 8f, r.y + 14f, r.width - 16f, (r.width - 16f) * 0.375f), 1f);
-            HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, new Vector2(r.center.x, r.yMax - 18f), 18, on ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
+            HudDraw.CutPlate(ci, r, CARD_CUT, on ? CHOSEN : b.ButtonPressed ? HELD : PLATE);
+            Picture(ci, id, GunsLayout.CardPicture, 1f);
+            var foot = new Rect(r.x, r.yMax - GunsLayout.CARD_NAME_H, r.width, GunsLayout.CARD_NAME_H);
             if (on)
-                ci.DrawRect(new Rect(r.x, r.yMax - 3f, r.width, 3f), UiKit.ACCENT_TOP);
+                ci.DrawRect(foot, UiKit.ACCENT);
+            HudDraw.Text(ci, Weapons.DefOrDefault(id).Name, foot.center, GunsLayout.CARD_TEXT, on ? UiKit.INK : UiKit.TEXT, 1, 0, "bold");
             if (string.Equals(id, Own, StringComparison.Ordinal))
-                DrawOwnCorner(ci, new Vector2(r.xMax, r.y));
+                DrawOwnCorner(ci);
         }
 
-        /// <summary>One's own gun's card: the pages' teal corner with a tick (LobbyDialogs.DrawTickCorner), at the upper right: its name
-        /// stands at the foot.</summary>
-        public const float OWN_CORNER = 30f;
-
-        static readonly Vector2[] corner = new Vector2[3], tick = new Vector2[3];
-
-        static void DrawOwnCorner(ICanvas2D ci, Vector2 at)
+        // (a class that is not open stands on the same plate as a card: the page is too dark for the menus' quiet box)
+        static void StyleTab(UiButton tab, bool on)
         {
-            corner[0] = at + new Vector2(-OWN_CORNER, 0f);
-            corner[1] = at;
-            corner[2] = at + new Vector2(0f, OWN_CORNER);
-            ci.DrawColoredPolygon(corner, UiKit.ACCENT);
-            LobbyPlate.DrawTick(ci, at + new Vector2(-OWN_CORNER, OWN_CORNER) * 0.31f, OWN_CORNER * 0.4f, UiKit.INK, tick);
+            UiKit.StyleSideTab(tab, on);
+            if (on)
+                return;
+            var plate = UiKit.Chamfer(PLATE, 10, 0, Color.clear, 0f);
+            plate.ContentMarginLeft = 22f;
+            plate.ContentMarginRight = 10f;
+            tab.AddThemeStyleboxOverride("normal", plate);
+        }
+
+        /// <summary>One's own gun's card: a teal corner with a tick along the plate's cut, at the upper left: the muzzle of a long gun is at
+        /// the upper right, its name at the foot.</summary>
+        public const float OWN_CORNER = 38f, CARD_CUT = 10f;
+
+        static readonly Vector2[] corner =
+        {
+            new Vector2(CARD_CUT, 0f), new Vector2(OWN_CORNER, 0f), new Vector2(0f, OWN_CORNER), new Vector2(0f, CARD_CUT),
+        };
+        static readonly Vector2[] tick = new Vector2[3];
+
+        static void DrawOwnCorner(ICanvas2D ci)
+        {
+            ci.DrawColoredPolygon(corner, UiKit.ACCENT_FILL);
+            LobbyPlate.DrawTick(ci, new Vector2(12.5f, 12.5f), 13f, UiKit.ON_ACCENT, tick);
         }
 
         // The place of MAKE IT MY GUN once it is: a dark plate that says so, and no button.
         static void DrawMine(ICanvas2D ci)
         {
             var r = new Rect(Vector2.zero, ci.Size);
-            HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.72f));
+            HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.76f));
             HudDraw.CutEdge(ci, new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), 12.0, UiColor.WithAlpha(UiKit.ACCENT_TOP, 0.55f), 2.0);
-            LobbyPlate.DrawTick(ci, r.center + new Vector2(-48f, 0f), 24f, UiKit.ACCENT_TOP, tick);
-            HudDraw.Text(ci, MINE, r.center + new Vector2(16f, 0f), 26, UiKit.TEXT, 1, 0, "heavy");
+            LobbyPlate.DrawTick(ci, r.center + new Vector2(-62f, 0f), 30f, UiKit.ACCENT_TOP, tick);
+            HudDraw.Text(ci, MINE, r.center + new Vector2(20f, 0f), 32, UiKit.TEXT, 1, 0, "heavy");
         }
 
         static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
@@ -293,25 +304,6 @@ namespace WolfArena.UI
             ci.DrawTextureRect(t, new Rect(r.center - size * 0.5f, size), new Color(1f, 1f, 1f, alpha));
         }
 
-        Label Word(string node, int size, Color color, string kind, TextAnchor at)
-        {
-            Label l = UiKit.Label("", size, color, kind);
-            l.name = node;
-            l.pickingMode = PickingMode.Ignore;
-            l.style.unityTextAlign = at;
-            l.style.position = Position.Absolute;
-            inner.Add(l);
-            return l;
-        }
-
-        Canvas2D Drawing(string node, Action<ICanvas2D> draw)
-        {
-            var c = new Canvas2D { name = node };
-            c.Draw += draw;
-            inner.Add(c);
-            return c;
-        }
-
         static void Put(VisualElement e, Rect r)
         {
             Lobby.Place(e, r.x, r.y, r.width, r.height);
@@ -324,15 +316,8 @@ namespace WolfArena.UI
             if (!(size.x > 0f && size.y > 0f))
                 return;
             GunsLayout at = GunsLayout.For(size.x, size.y);
-            columns = at.Columns;
             Put(gunName, at.Name);
-            Put(advice, at.Advice);
-            advice.style.fontSize = columns > 1 ? 21 : 20;
             Put(window, at.Window);
-            Put(magazine, new Rect(at.Window.xMax - 200f, at.Name.y, 122f, 46f));
-            Put(rounds, new Rect(at.Window.xMax - 74f, at.Name.y + 13f, 64f, 26f));
-            Put(bars, at.Bars);
-            Put(facts, at.Facts);
             Put(makeMine, at.Mine);
             Put(mine, at.Mine);
             Put(tryIt, at.Try);

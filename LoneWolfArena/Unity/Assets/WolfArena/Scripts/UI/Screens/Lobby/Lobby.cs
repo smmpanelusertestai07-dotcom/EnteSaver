@@ -119,7 +119,7 @@ namespace WolfArena.UI
 
         double gateT;
         bool firstFrame = true;
-        float modeCardOpacity = 1f;
+        float modeCardOpacity = float.NaN;                  // (not said yet)
         string noticeKind = "", noticeText = "";
         (long deposit, long win, bool known, bool full, int account) walletsSeen = (-2L, -2L, false, false, -1);
         bool fullDue = true;        // PillFx._on_full is due: the first frame, or the server just turned full
@@ -494,8 +494,8 @@ namespace WolfArena.UI
             for (int i = 0; i < 5; i++)
                 signLine[i] = modePts[i];
             signLine[5] = modePts[0];
-            ci.DrawPolyline(signLine, held || hot ? UiKit.ACCENT_LINE : UiColor.WithAlpha(UiKit.TEXT, 0.45f), 1.5f, true);
-            ci.DrawRect(new Rect(0f, s.y - 4f, s.x, 4f), UiKit.ACCENT);
+            ci.DrawPolyline(signLine, held || hot ? UiKit.ACCENT_LINE : UiColor.WithAlpha(UiKit.LINE, 0.45f), 1.5f, true);
+            ci.DrawRect(new Rect(0f, s.y - 4f, s.x, 4f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
         }
 
         /// <summary>The plate's colour over the picture from x0 (`a0` of it) to x1 (`a1`), `h` tall.</summary>
@@ -505,8 +505,8 @@ namespace WolfArena.UI
             veilPts[1] = new Vector2(x1, 0f);
             veilPts[2] = new Vector2(x1, h);
             veilPts[3] = new Vector2(x0, h);
-            veilCols[0] = veilCols[3] = UiColor.WithAlpha(UiKit.CARD, a0);
-            veilCols[1] = veilCols[2] = UiColor.WithAlpha(UiKit.CARD, a1);
+            veilCols[0] = veilCols[3] = UiColor.WithAlpha(UiKit.GLASS, 0.76f * a0);
+            veilCols[1] = veilCols[2] = UiColor.WithAlpha(UiKit.GLASS, 0.76f * a1);
             ci.DrawPolygon(veilPts, veilCols);
         }
 
@@ -578,6 +578,7 @@ namespace WolfArena.UI
             var game = Game;
             string m = LobbyRules.Picked(game);
             ModeName.text = LobbyRules.PickName(m);
+            ModeName.style.fontSize = SocialProfile.FitSize(ModeName.text, "heavy", 30, 21, MODE_WORDS - 20f);      // (TRAINING GROUND is long)
             ModeFormat.text = LobbyRules.ModeLine(m, LobbyRules.Difficulty(game), Halls.PracticeWord(game), bayReal);
             RedrawOf(ModeCard);
             RedrawOf(SizeBoxButton);
@@ -635,12 +636,12 @@ namespace WolfArena.UI
         /// (MONSOON BAY, GUN COUNTER) in its middle, `share` of the place's height.</summary>
         public static void DrawNoArt(ICanvas2D ci, string m, Rect dest, float share)
         {
-            ci.DrawRect(dest, LobbyRules.IsWay(m) ? UiKit.CARD : new Color(0.12f, 0.11f, 0.1f));
+            ci.DrawRect(dest, LobbyRules.IsWay(m) ? UiKit.CARD : UiKit.INK);
             if (!LobbyRules.IsWay(m))
                 return;
             string icon = string.Equals(m, LobbyRules.BAY, StringComparison.Ordinal) ? LobbyRules.BAY_WAY.icon : LobbyRules.COUNTER_WAY.icon;
             float s = Mathf.Min(dest.height, dest.width) * share;
-            HudDraw.Icon(ci, UiKit.IconTexture(icon), dest.center, new Vector2(s, s), UiColor.WithAlpha(UiKit.ACCENT_LINE, 0.55f));
+            HudDraw.Icon(ci, UiKit.IconTexture(icon), dest.center, new Vector2(s, s), UiColor.WithAlpha(UiKit.TEXT, 0.55f));
         }
 
         /// <summary>A picture's `part` over `dest`, cut to its shape (ART_UP) and multiplied with `tint`; false: there is no such

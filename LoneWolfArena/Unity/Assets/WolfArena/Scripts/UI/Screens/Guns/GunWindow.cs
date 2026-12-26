@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 namespace WolfArena.UI
 {
     /// <summary>
-    /// The gun's picture (GunView.Film), its edges fading into the page, whatever stands behind them. A finger turns the gun 1 : 1
+    /// The gun's picture (GunView.Film), its edges fading into the page (a gun looked at closer ends there softly). A finger turns the gun 1 : 1
     /// (across the gun's own length: half round), a short tap looks closer at the tapped place, another one steps back.
     /// </summary>
     public sealed class GunWindow : VisualElement

@@ -39,8 +39,8 @@ namespace WolfArena.UI
         const float PAGE_BOTTOM = 712f;          // the chat box's foot (and the unfolded rules')
         const float PIC_H = 176f;                // the arena's picture (the list rows' thumbnail, larger)
         const int RULES_FOLDED = 4;              // the values the folded rule table shows
-        static readonly Color DIM_START = new Color(0.44f, 0.34f, 0.03f);          // START dimmed: dark yellow
-        static readonly Color PANEL_BG = new Color(0.07f, 0.06f, 0.075f, 0.86f);
+        static readonly Color DIM_START = UiColor.WithAlpha(UiKit.SLATE_LO, 0.92f);          // START dimmed: dark yellow
+        static readonly Color PANEL_BG = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
 
         // The parts of the room's page now on screen (null: not built; a host's page has no rWait, a player's no rStart or
         // rFeeWhen). ForgetRoomPage lets them go whenever a page is shown, so a refresh never reaches a page built before.
@@ -214,7 +214,7 @@ namespace WolfArena.UI
                 feeJoin = code;
             if (code != "" && feeJoin == code)
             {
-                Label fee = UiKit.Label(RoomTexts.FEE_BACK, 20, UiKit.ACCENT, "bold");
+                Label fee = UiKit.Label(RoomTexts.FEE_BACK, 20, UiKit.TEXT, "bold");
                 fee.name = "JoinFee";
                 col.AddChild(fee);
             }
@@ -280,8 +280,8 @@ namespace WolfArena.UI
         /// <summary>room_page.gd _panel: a dark panel with a thin light edge and a short yellow bar on its top edge.</summary>
         static VisualElement PagePanel(string nodeName, Color bg)
         {
-            var p = new UiPanelBox { name = nodeName, pickingMode = PickingMode.Ignore, Panel = UiKit.Box(bg, 0, 1, new Color(1f, 1f, 1f, 0.08f), 0f) };
-            var bar = new UiColorRect { name = "PanelBar", Color = UiKit.ACCENT, pickingMode = PickingMode.Ignore };
+            var p = new UiPanelBox { name = nodeName, pickingMode = PickingMode.Ignore, Panel = UiKit.Box(bg, 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 0f) };
+            var bar = new UiColorRect { name = "PanelBar", Color = UiColor.WithAlpha(UiKit.LINE, 0.34f), pickingMode = PickingMode.Ignore };
             UiKit.Anchor(bar, 0f, 0f, 0f, 0f, 0f, 0f, 56f, 3f);
             p.Add(bar);
             return p;
@@ -339,16 +339,16 @@ namespace WolfArena.UI
             {
                 var r = new Rect(Vector2.zero, ci.Size);
                 DrawMap(ci, map, r);
-                ci.DrawRect(new Rect(0f, r.height - 30f, r.width, 30f), new Color(0f, 0f, 0f, 0.62f));
+                ci.DrawRect(new Rect(0f, r.height - 30f, r.width, 30f), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
                 HudDraw.Text(ci, Halls.Name(hall), new Vector2(r.width * 0.5f, r.height - 15f), 18, UiKit.TEXT, 1, 0, "heavy");
-                ci.DrawRect(r, new Color(0f, 0f, 0f, 0.6f), false, 1f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.GLASS, 0.62f), false, 1f);
             };
             pic.Add(art);
             v.AddChild(pic);
             // the mode line, with a padlock at its right end when the room has a password
             UiBox line = HBox(0);
             UiLayout.SetCustomMinimumSize(line, new Vector2(0f, 32f));
-            Label mode = UiKit.Ellipsis(UiKit.Label(RoomTexts.ModeLine(rules, size), 19, UiKit.ACCENT, "heavy"));
+            Label mode = UiKit.Ellipsis(UiKit.Label(RoomTexts.ModeLine(rules, size), 19, UiKit.TEXT, "heavy"));
             mode.name = "RoomMode";
             mode.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsHorizontal(mode, UiLayout.SIZE_EXPAND_FILL);
@@ -392,7 +392,7 @@ namespace WolfArena.UI
                 k.name = "RuleKey_" + row.Key;
                 UiLayout.SetSizeFlagsHorizontal(k, UiLayout.SIZE_EXPAND_FILL);
                 g.Add(k);
-                Label val = UiKit.Label(RoomTexts.RuleValue(row), 17, row.Differs ? UiKit.ACCENT : UiKit.TEXT, "heavy");
+                Label val = UiKit.Label(RoomTexts.RuleValue(row), 17, row.Differs ? UiKit.TEXT : UiKit.TEXT_DIM, "heavy");
                 val.name = "RuleValue_" + row.Key;
                 val.style.unityTextAlign = TextAnchor.UpperRight;
                 g.Add(val);
@@ -410,7 +410,7 @@ namespace WolfArena.UI
                 rRulesAll = null;
                 return;
             }
-            rRulesAll = PagePanel("RoomRulesAll", new Color(0.06f, 0.05f, 0.065f, 0.99f));
+            rRulesAll = PagePanel("RoomRulesAll", UiColor.WithAlpha(UiKit.GLASS, 0.92f));
             UiLayout.SetMouseFilter(rRulesAll, UiLayout.MOUSE_FILTER_STOP);
             UiKit.Anchor(rRulesAll, 0f, 0f, INFO_W, 0f, 8f, INFO_BOTTOM - 6f, -6f, PAGE_BOTTOM);
             root.Add(rRulesAll);
@@ -441,7 +441,7 @@ namespace WolfArena.UI
             Color ink = pressed ? UiKit.ACCENT : UiKit.TEXT;
             ci.DrawRect(new Rect(c.x - 9f, c.y - 12f, 15f, 19f), ink, false, 2f);
             var front = new Rect(c.x - 4f, c.y - 6f, 15f, 19f);
-            ci.DrawRect(front, new Color(0.07f, 0.06f, 0.075f));
+            ci.DrawRect(front, UiKit.INK);
             ci.DrawRect(front, ink, false, 2f);
         }
 
@@ -455,7 +455,7 @@ namespace WolfArena.UI
             chevron[0] = c + new Vector2(-11f, -4f * d);
             chevron[1] = c + new Vector2(0f, 5f * d);
             chevron[2] = c + new Vector2(11f, -4f * d);
-            ci.DrawPolyline(chevron, UiKit.ACCENT, 3f, true);
+            ci.DrawPolyline(chevron, UiKit.TEXT, 3f, true);
         }
 
         /// <summary>room_page.gd _players_panel: the head (people mark, n / max, the status line), one line under it and the seats.</summary>
@@ -482,7 +482,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(rStatus, UiLayout.SIZE_EXPAND_FILL);
             head.AddChild(rStatus);
             rLeftBox = new UiPanel { name = "RoomLeft", pickingMode = PickingMode.Ignore };      // (VIEW DETAILS' chip, as high as this head)
-            rLeftBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 6, 1, UiColor.WithAlpha(PaidArt.GOLD_HI, 0.7f), 8f, new[] { "br" });
+            rLeftBox.Panel = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.55f), 6, 1, UiColor.WithAlpha(PaidArt.GOLD_HI, 0.7f), 8f, new[] { "br" });
             UiLayout.SetSizeFlagsVertical(rLeftBox, UiLayout.SIZE_SHRINK_CENTER);
             rLeft = UiKit.Label("", 17, PaidArt.GOLD_HI, "heavy");
             rLeft.name = "RoomLeftText";
@@ -490,10 +490,10 @@ namespace WolfArena.UI
             rLeftBox.style.display = DisplayStyle.None;
             head.AddChild(rLeftBox);
             v.AddChild(head);
-            var rule = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.12f), pickingMode = PickingMode.Ignore };
+            var rule = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.13f), pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(rule, new Vector2(0f, 1f));
             v.AddChild(rule);
-            rNote = UiKit.Label("", 17, UiKit.ACCENT, "bold");
+            rNote = UiKit.Label("", 17, UiKit.TEXT, "bold");
             rNote.name = "RoomNote";
             rNote.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(rNote);
@@ -586,17 +586,17 @@ namespace WolfArena.UI
             rInvite.Icon = UiKit.IconTexture("v_friend_add");
             rInvite.AddThemeConstantOverride("icon_max_width", 26);
             foreach (string c in new[] { "icon_normal_color", "icon_pressed_color", "icon_hover_color" })
-                rInvite.AddThemeColorOverride(c, UiKit.INK);
+                rInvite.AddThemeColorOverride(c, UiKit.ON_ACCENT);
             UiKit.Anchor(rInvite, 1f, 0f, 1f, 0f, -218f, PLAYERS_BOTTOM + 8f, -8f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
             rInvite.Pressed += OpenInvite;
             root.Add(rInvite);
             if (!host)
             {
-                rWait = UiKit.Label("", 18, UiKit.ACCENT, "heavy");
+                rWait = UiKit.Label("", 18, UiKit.TEXT, "heavy");
                 rWait.name = "RoomWait";
                 rWait.style.unityTextAlign = TextAnchor.MiddleCenter;
                 rWait.style.whiteSpace = WhiteSpace.Normal;
-                UiKit.SetLabelStyle(rWait, UiKit.Chamfer(new Color(0.05f, 0.045f, 0.055f, 0.9f), 10, 1, UiColor.WithAlpha(UiKit.ACCENT, 0.5f), 10f, br));
+                UiKit.SetLabelStyle(rWait, UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 10, 1, UiColor.WithAlpha(UiKit.LINE, 0.34f), 10f, br));
                 Corner(rWait);
                 root.Add(rWait);
                 return;
@@ -607,7 +607,7 @@ namespace WolfArena.UI
             dim.BorderWidthBottom = 3;
             dim.BorderColor = UiColor.Darkened(DIM_START, 0.3f);
             rStart.AddThemeStyleboxOverride("disabled", dim);
-            rStart.AddThemeColorOverride("font_disabled_color", new Color(0f, 0f, 0f, 0.55f));
+            rStart.AddThemeColorOverride("font_disabled_color", UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             rStart.Pressed += OnStart;
             Corner(rStart);
             root.Add(rStart);
@@ -649,7 +649,7 @@ namespace WolfArena.UI
             rInviteAll.Pressed += OnInviteAll;
             UiKit.Anchor(rInviteAll, 1f, 0f, 1f, 0f, -480f, PLAYERS_BOTTOM + 8f, -230f, PLAYERS_BOTTOM + 8f + UiKit.TOUCH_MIN);
             root.Add(rInviteAll);
-            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 17, UiKit.ACCENT, "bold");      // (a sentence a line)
+            rFeeWhen = UiKit.Label(RoomTexts.HOST_FEE_LINE.Replace(". ", ".\n"), 17, UiKit.TEXT, "bold");      // (a sentence a line)
             rFeeWhen.name = "RoomFeeWhen";
             rFeeWhen.pickingMode = PickingMode.Ignore;
             rFeeWhen.style.whiteSpace = WhiteSpace.Normal;
@@ -859,17 +859,17 @@ namespace WolfArena.UI
         public static void DrawPaidChip(ICanvas2D ci, Vector2 sz, long fee, long size, bool paid, bool atStart = false)
         {
             Vector2[] plate = UiKit.ChamferPoints(new Rect(Vector2.zero, sz), 10f, new[] { "br" });
-            ci.DrawColoredPolygon(plate, new Color(0.06f, 0.045f, 0.02f, 0.9f));
+            ci.DrawColoredPolygon(plate, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
             var edge = new Vector2[plate.Length + 1];
             plate.CopyTo(edge, 0);
             edge[plate.Length] = plate[0];
-            ci.DrawPolyline(edge, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 1.5f);
+            ci.DrawPolyline(edge, UiColor.WithAlpha(UiKit.LINE, 0.34f), 1.5f);
             PaidArt.DrawGem(ci, new Vector2(61f, 20f), 7.5f);
             HudDraw.Text(ci, RoomTexts.ChipPrize(fee, size), new Vector2(73f, 20f), 19, PaidArt.GEM_BLUE, 0, 0, "heavy");     // (before START: every place's fee at most)
             PaidArt.DrawCoin(ci, new Vector2(61f, 43f), 7f);
             HudDraw.Text(ci, RoomTexts.ChipEntry(fee), new Vector2(73f, 43f), 17, UiKit.TEXT, 0, 0, "bold");
             HudDraw.Text(ci, atStart ? "AT START" : paid ? "PAID" : "TAP TO PAY", new Vector2(sz.x - 14f, sz.y * 0.5f), 17,
-                atStart ? UiKit.ACCENT : paid ? new Color(0.6f, 0.9f, 0.55f) : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
+                atStart ? UiKit.TEXT : paid ? UiKit.TEXT : UiColor.Lightened(UiKit.BAD, 0.2f), 2, 0, "heavy");
         }
 
         void OnPaidChip()

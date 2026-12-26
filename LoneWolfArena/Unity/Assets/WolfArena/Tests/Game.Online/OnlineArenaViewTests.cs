@@ -434,8 +434,8 @@ namespace WolfArena.Game.Online.Tests
             Duo();
             Round(MatchPhase.Lobby, 0, 0, 0);
             Round(MatchPhase.Prep, 1, 0, 600);
-            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9|-|-"),
-                "the panel on last_pick (a new install's: DEFAULT_PICK) for the PREP's 10 s less 1, no cooldowns, no strip");
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9|-"),
+                "the panel on last_pick (a new install's: DEFAULT_PICK) for the PREP's 10 s less 1, no cooldowns");
             Assert.That(hud.Options, Is.EqualTo(OnlineGuns.Pickable()), "weapons.gd PICKABLE");
             Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
             Assert.That(arena.PickedWeapon, Is.EqualTo(""), "nothing picked yet");
@@ -479,7 +479,7 @@ namespace WolfArena.Game.Online.Tests
             Round(MatchPhase.Prep, 1, 0, 600, gun: 5);
             Assert.That(arena.PickNote, Is.EqualTo("WEAPON: FALCON SR"));
             Assert.That(hud.WeaponPicking(), Is.EqualTo(""), "no panel");
-            Assert.That(hud.Calls, Has.No.Member("OpenWeaponPick ar|9|-|-"));
+            Assert.That(hud.Calls, Has.No.Member("OpenWeaponPick ar|9|-"));
         }
 
         [Test]
@@ -488,8 +488,7 @@ namespace WolfArena.Game.Online.Tests
             Solo(rounds: 2);
             Round(MatchPhase.Lobby, 0, 0, 0);
             Round(MatchPhase.Prep, 1, 0, 600, picker: 0, mask: AllGuns);
-            // the strip of the match's 3 rounds: the player picks rounds 1-2, the other one round 3
-            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9||TTF"), "the panel on preselected_pick, nothing on cooldown yet");
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9|"), "the panel on preselected_pick, nothing on cooldown yet");
             Assert.That(arena.PickNote, Is.EqualTo(""), "the picker's own panel says it");
             hud.Pick("sks");
             Assert.That(arena.PickedWeapon, Is.EqualTo(""), "ROUND's gun: not taken by the room yet");
@@ -516,12 +515,12 @@ namespace WolfArena.Game.Online.Tests
             arena.Step(4.7f);
             Assert.That(audio.Calls, Has.Member("Play match_point -3"), "with FINAL ROUND on the break's band");
 
-            // round 3, the second pair's first round, and the room names the player its picker: the strip marks round 3
-            // alone as the player's, the SKS of rounds 1-2 is on cooldown and the room's mask leaves it out
+            // round 3, the second pair's first round, and the room names the player its picker: the SKS of
+            // rounds 1-2 is on cooldown and the room's mask leaves it out
             hud.Calls.Clear();
             tick = 3000;
             Round(MatchPhase.Prep, 3, 3000, 3600, picker: 0, mask: NoSks, score0: 1, score1: 1);
-            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9|sks=4|FFT"),
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|9|sks=4"),
                 "round 1's SKS on cooldown for 4 more rounds (its pair and COOLDOWN_ROUNDS 4)");
             Assert.That(arena.PickCooldowns()["sks"], Is.EqualTo(4));
             Assert.That(arena.LegalPick("sks"), Is.EqualTo("ar"), "not allowed: the first gun the room allows");
@@ -535,7 +534,7 @@ namespace WolfArena.Game.Online.Tests
             Round(MatchPhase.Lobby, 0, 0, 0);
             Round(MatchPhase.Prep, 1, 0, 600, picker: 1, mask: AllGuns);
             Assert.That(arena.PickNote, Is.EqualTo("RIVAL IS PICKING THE WEAPON"));
-            Assert.That(hud.Calls, Has.Member("WatchWeaponPick RIVAL|9||FFT"));
+            Assert.That(hud.Calls, Has.Member("WatchWeaponPick RIVAL|9"));
             Round(MatchPhase.Prep, 1, 0, 600, gun: 6, picker: 1, mask: AllGuns);
             Assert.That(arena.PickNote, Is.EqualTo("RIVAL PICKED: AK47"));
             Assert.That(arena.PickedWeapon, Is.EqualTo("ak"));
@@ -555,7 +554,7 @@ namespace WolfArena.Game.Online.Tests
             hud.Calls.Clear();
             tick = 120;
             Refused(MatchErrorCode.BadPick);
-            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick ar|7|sks=1|TTF" }),
+            Assert.That(hud.Calls, Is.EqualTo(new[] { "OpenWeaponPick ar|7|sks=1" }),
                 "the panel again on the first gun the room allows, for the PREP left less 1 s, the refused gun marked");
             hud.Calls.Clear();
             Refused(MatchErrorCode.NotNow);
@@ -579,7 +578,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(hud.WeaponPicking(), Is.EqualTo(""));
             tick = 120;
             arena.Covered = false;
-            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|7|-|-"), "as the cover goes: the PREP's 8 s left, less 1");
+            Assert.That(hud.Calls, Has.Member("OpenWeaponPick ar|7|-"), "as the cover goes: the PREP's 8 s left, less 1");
             Assert.That(arena.PickNote, Is.EqualTo(OnlineArenaView.TEAM_PICK_NOTE));
             hud.Pick("groza");
             arena.Covered = true;
@@ -2190,16 +2189,6 @@ namespace WolfArena.Game.Online.Tests
                 return string.Join(",", parts);
             }
 
-            static string Strip(IReadOnlyList<bool> strip)
-            {
-                if (strip == null)
-                    return "-";
-                var s = new char[strip.Count];
-                for (int i = 0; i < s.Length; i++)
-                    s[i] = strip[i] ? 'T' : 'F';
-                return new string(s);
-            }
-
             public event Action PausePressed;
 
             public void Press() => PausePressed?.Invoke();
@@ -2244,20 +2233,19 @@ namespace WolfArena.Game.Online.Tests
             public bool ResultWon() => false;
 
             public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+                IReadOnlyDictionary<string, int> cooldown = null)
             {
                 Options = options;
                 picking = "pick";
                 this.onPick = onPick;
-                Calls.Add("OpenWeaponPick " + preselect + "|" + N(seconds) + "|" + Cool(cooldown) + "|" + Strip(strip));
+                Calls.Add("OpenWeaponPick " + preselect + "|" + N(seconds) + "|" + Cool(cooldown));
             }
 
-            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-                IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+            public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker)
             {
                 Options = options;
                 picking = "watch";
-                Calls.Add("WatchWeaponPick " + picker + "|" + N(seconds) + "|" + Cool(cooldown) + "|" + Strip(strip));
+                Calls.Add("WatchWeaponPick " + picker + "|" + N(seconds));
             }
 
             public void CloseWeaponPick()

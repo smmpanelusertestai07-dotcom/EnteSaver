@@ -52,6 +52,25 @@ namespace WolfArena.UI.Tests
             public float Descent(string fontKind, int fontSize) => Golden.F(At(fontKind, fontSize)["descent"]);
         }
 
+        /// <summary>His measures, and the game's own of the words he drew in smaller letters (SmalluiGolden.InOurLetters).</summary>
+        sealed class WithOurLetters : ITextMetrics
+        {
+            readonly ITextMetrics his = new Metrics(), own;
+            readonly HashSet<string> ours;
+
+            public WithOurLetters(UiFonts fonts, params string[] words)
+            {
+                own = new FontMetrics(fonts);
+                ours = new HashSet<string>(words, System.StringComparer.Ordinal);
+            }
+
+            ITextMetrics Of(int fontSize) => fontSize == SmalluiGolden.LEAST ? own : his;
+
+            public float StringWidth(string fontKind, string text, int fontSize) => (ours.Contains(text) ? Of(fontSize) : his).StringWidth(fontKind, text, fontSize);
+            public float Ascent(string fontKind, int fontSize) => Of(fontSize).Ascent(fontKind, fontSize);
+            public float Descent(string fontKind, int fontSize) => Of(fontSize).Descent(fontKind, fontSize);
+        }
+
         static RecordingCanvas Canvas(Vector2 size) => new RecordingCanvas(new Metrics()) { Size = size };
 
         [SetUp]
@@ -173,9 +192,16 @@ namespace WolfArena.UI.Tests
                 Dictionary<string, object> c = Golden.Obj(o);
                 long fee = Golden.I(c["fee"]), size = Golden.I(c["size"]);
                 string what = "the ENTRY chip, " + fee + " coins, " + size + " a team, " + ((bool)c["paid"] ? "paid" : "not paid");
-                RecordingCanvas rec = Canvas(new Vector2(300f, 60f));
+                // ENTRY and what is to do are in letters one can read (his: 16 and 15): from the same left end, to the same right end
+                string entry = "ENTRY " + fee, says = (bool)c["paid"] ? "PAID" : "TAP TO PAY";
+                var letters = new WithOurLetters(services.Fonts, entry, says);
+                List<object> his = Golden.List(c["calls"]);
+                foreach (object call in his)
+                    if (Golden.Obj(call).TryGetValue("text", out object text))
+                        SmalluiGolden.InOurLetters(Golden.Obj(call), new Metrics(), letters, (string)text == says ? 2 : 0);
+                var rec = new RecordingCanvas(letters) { Size = new Vector2(300f, 60f) };
                 RoomsScreen.DrawPaidChip(rec, rec.Size, fee, size, (bool)c["paid"]);
-                (Vector2 center, float height, float glint) = AssertCalls(rec, OurLook.Plates(Golden.List(c["calls"])), what);
+                (Vector2 center, float height, float glint) = AssertCalls(rec, OurLook.Plates(his), what);
                 Assert.That((center, height), Is.EqualTo((new Vector2(28f, 31f), 38f)), what + ": the mark");
                 Assert.That(glint, Is.EqualTo(Glint(0.0)).Within(1e-4f), what + ": its glint");
             }

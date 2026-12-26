@@ -105,7 +105,7 @@ namespace WolfArena.UI
             canvas.Draw += ci =>
             {
                 float a = UiTime.TicksMs / 1000f * Mathf.PI * 2f;
-                ci.DrawArc(ci.Size * 0.5f, px * 0.4f, a, a + Mathf.PI * 1.4f, 24, UiKit.ACCENT, 4f, true);
+                ci.DrawArc(ci.Size * 0.5f, px * 0.4f, a, a + Mathf.PI * 1.4f, 24, UiKit.TEXT, 4f, true);
             };
             c.Add(canvas);
             canvas.schedule.Execute(canvas.QueueRedraw).Every(33);
@@ -211,7 +211,7 @@ namespace WolfArena.UI
             cancel.style.flexBasis = 0f;
             cancel.Pressed += () => AskLeave(frame, order, true);
             row.AddChild(cancel);
-            var note = UiKit.Label(CoinsTexts.WAITING, 17, UiKit.ACCENT, "bold");
+            var note = UiKit.Label(CoinsTexts.WAITING, 17, UiKit.TEXT, "bold");
             note.name = "PayNote";
             note.style.whiteSpace = WhiteSpace.Normal;
             col.AddChild(note);
@@ -278,7 +278,7 @@ namespace WolfArena.UI
             var panel = new UiPanel { name = "PayEnd" };
             UiLayout.SetSizeFlagsHorizontal(panel, UiLayout.SIZE_SHRINK_CENTER);
             UiLayout.SetSizeFlagsVertical(panel, paid ? UiLayout.SIZE_SHRINK_CENTER : UiLayout.SIZE_SHRINK_BEGIN);
-            panel.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, paid ? UiKit.ACCENT : UiKit.BAD, 26f, new[] { "tl", "br" }));
+            panel.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, paid ? UiKit.TEXT : UiKit.BAD, 26f, new[] { "tl", "br" }));
             if (paid)
             {
                 host.Insert(0, panel);
@@ -296,7 +296,7 @@ namespace WolfArena.UI
             v.AddChild(row);
             if (paid)
                 row.AddChild(Tick());
-            var t = UiKit.Label(CoinsTexts.EndText(state, order), paid ? 30 : 24, paid ? UiKit.ACCENT : UiKit.BAD, "heavy");
+            var t = UiKit.Label(CoinsTexts.EndText(state, order), paid ? 30 : 24, paid ? UiKit.TEXT : UiKit.BAD, "heavy");
             t.name = "PayEndText";
             t.style.unityTextAlign = TextAnchor.MiddleLeft;
             UiLayout.SetSizeFlagsVertical(t, UiLayout.SIZE_FILL);
@@ -340,7 +340,7 @@ namespace WolfArena.UI
             return CoinsDraw.Drawn(px, (ci, s) =>
             {
                 Vector2 m = s * 0.5f;
-                ci.DrawCircle(m, px * 0.46f, UiKit.ACCENT);
+                ci.DrawCircle(m, px * 0.46f, UiKit.TEXT);
                 ci.DrawPolyline(new[] { m + new Vector2(-px * 0.22f, 0f), m + new Vector2(-px * 0.06f, px * 0.16f), m + new Vector2(px * 0.24f, -px * 0.17f) },
                     UiKit.INK, px * 0.1f, true);
             }, "PayTick");

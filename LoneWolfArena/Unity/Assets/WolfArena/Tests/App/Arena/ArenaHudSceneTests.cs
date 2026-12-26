@@ -80,6 +80,33 @@ namespace WolfArena.App.Tests
             yield return null;
         }
 
+        /// The gun page of this player has the screen: the small map, which its edge would cut, is away until the page closes. Who waits
+        /// for the other's pick keeps it.
+        [UnityTest]
+        public IEnumerator TheSmallMapIsAwayUnderTheGunPage()
+        {
+            yield return LoadTheArenaSceneWithTheHud();
+            yield return null;
+            bool Shown() => hud.Minimap.Element.resolvedStyle.visibility == UnityEngine.UIElements.Visibility.Visible;
+            hud.CloseWeaponPick();
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True);
+            hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 10f, null);
+            yield return null;
+            yield return null;
+            Assert.That(hud.Panels.PickRect().y, Is.LessThan(hud.Minimap.Element.layout.yMax), "the page's edge would cut it");
+            Assert.That(Shown(), Is.False);
+            hud.CloseWeaponPick();
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True, "back with the page's end");
+            hud.WatchWeaponPick(HudKit.PICKABLE, 10f, "Rex");
+            yield return null;
+            yield return null;
+            Assert.That(Shown(), Is.True, "the strip hides nothing");
+        }
+
         [UnityTest]
         public IEnumerator TheHudBindsThePlayerAndItsControlsDriveIt()
         {
@@ -104,16 +131,6 @@ namespace WolfArena.App.Tests
                 yield return null;
             Assert.That(hud.ControlsShown(), Is.True, "the controls are shown in the prep");
 
-            Assert.That(player.Stance, Is.EqualTo(0), "standing");
-            yield return Tap("crouch");
-            Assert.That(player.Stance, Is.EqualTo(1), "CROUCH crouches");
-            yield return Tap("prone");
-            Assert.That(player.Stance, Is.EqualTo(2), "PRONE lies down");
-            yield return Tap("jump");
-            yield return new WaitForFixedUpdate();
-            yield return new WaitForFixedUpdate();
-            Assert.That(player.Stance, Is.EqualTo(0), "JUMP stands up from prone");
-
             // the floating stick: a finger in the left 40 % below the top 34 % and below the guns' window, which is open in the
             // prep, pushed 60 px forward (inside the ring)
             var stick = new Vector2(hud.Size.x * 0.2f, Mathf.Max(hud.Size.y * 0.75f, hud.Panels.PickRect().yMax + 20f));
@@ -135,6 +152,24 @@ namespace WolfArena.App.Tests
             yield return null;
             Assert.That(hud.StickHeld, Is.False);
             Assert.That(player.MoveDir, Is.EqualTo(Vector2.zero), "the stick let go stands still");
+
+            // the page has the screen: the fight's buttons are there once the gun is chosen
+            Assert.That(hud.Panels.PageOpen, Is.True, "this player picks for the first rounds");
+            Assert.That(hud.WidgetAt(CenterOf("crouch")), Is.Empty);
+            fingers.Down(0, ScreenAt(hud.Panels.SelectRect().center));
+            yield return null;
+            fingers.Up(0);
+            yield return null;
+            Assert.That(hud.Panels.PageOpen, Is.False, "SELECT");
+            Assert.That(player.Stance, Is.EqualTo(0), "standing");
+            yield return Tap("crouch");
+            Assert.That(player.Stance, Is.EqualTo(1), "CROUCH crouches");
+            yield return Tap("prone");
+            Assert.That(player.Stance, Is.EqualTo(2), "PRONE lies down");
+            yield return Tap("jump");
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(player.Stance, Is.EqualTo(0), "JUMP stands up from prone");
         }
     }
 }

@@ -304,7 +304,7 @@ namespace WolfArena.UI
         static void DrawEmptyPlace(ICanvas2D ci, UiButton b)
         {
             if (b.IsPressed())
-                ci.DrawCircle(new Vector2(ci.Size.x * 0.5f, ci.Size.y * 0.3f), ci.Size.x * 0.24f, new Color(UiKit.ACCENT.r, UiKit.ACCENT.g, UiKit.ACCENT.b, 0.3f));
+                ci.DrawCircle(new Vector2(ci.Size.x * 0.5f, ci.Size.y * 0.3f), ci.Size.x * 0.24f, new Color(UiKit.LINE.r, UiKit.LINE.g, UiKit.LINE.b, 0.3f));
         }
 
         /// <summary>

@@ -98,7 +98,7 @@ namespace WolfArena.UI
             At(no, W - PAD - 220f, HEAD + 6f).style.width = 220f;
             UiLayout.SetVisible(no, false);
 
-            line = new UiColorRect { name = "InviteLine", Color = UiKit.ACCENT_LINE, pickingMode = PickingMode.Ignore };
+            line = new UiColorRect { name = "InviteLine", Color = UiKit.TEXT, pickingMode = PickingMode.Ignore };
             line.usageHints = UsageHints.DynamicTransform;
             line.style.transformOrigin = new TransformOrigin(0f, 0f);
             At(line, 0f, H - LINE).style.width = W;
@@ -162,13 +162,13 @@ namespace WolfArena.UI
             var head = new List<Vector2> { new Vector2(0f, 0f), new Vector2(W, 0f) };
             for (int i = TORN.Length - 1; i >= 0; i--)
                 head.Add(new Vector2(W * i / (TORN.Length - 1), HEAD - TORN[i]));
-            ci.DrawColoredPolygon(head, UiKit.AMBER);
-            HudDraw.Text(ci, title, new Vector2(PAD, 26f), 24, UiKit.INK, 0, 0, "heavy");
+            ci.DrawColoredPolygon(head, UiColor.WithAlpha(UiKit.CARD, 0.92f));
+            HudDraw.Text(ci, title, new Vector2(PAD, 26f), 24, UiKit.TEXT, 0, 0, "heavy");
             var r = new Rect(PAD, HEAD + 14f, PICTURE, PICTURE);
             ci.DrawRect(r, UiKit.PAGE_BOTTOM);
             if (art != null)
                 ci.DrawTextureRectRegion(art.texture, r, Login.RegionOf(art), Color.white);
-            ci.DrawRect(r, UiKit.AMBER, false, 2f);
+            ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.34f), false, 2f);
         }
 
         static void DrawQuiet(ICanvas2D ci, bool on)
@@ -179,8 +179,8 @@ namespace WolfArena.UI
             ci.DrawRect(r, UiKit.TEXT_DIM, false, 2f);
             if (on)
             {
-                ci.DrawLine(new Vector2(12f, y + 13f), new Vector2(17f, y + 19f), UiKit.TEXT, 3f);
-                ci.DrawLine(new Vector2(17f, y + 19f), new Vector2(27f, y + 7f), UiKit.TEXT, 3f);
+                ci.DrawLine(new Vector2(12f, y + 13f), new Vector2(17f, y + 19f), UiKit.ON_ACCENT, 3f);
+                ci.DrawLine(new Vector2(17f, y + 19f), new Vector2(27f, y + 7f), UiKit.ON_ACCENT, 3f);
             }
             HudDraw.Text(ci, "QUIET FOR", new Vector2(42f, y + 2f), 17, UiKit.TEXT, 0, 0, "bold");
             HudDraw.Text(ci, "5 MINUTES", new Vector2(42f, y + 22f), 17, UiKit.TEXT, 0, 0, "bold");
@@ -190,7 +190,7 @@ namespace WolfArena.UI
         {
             Vector2 c = ci.Size * 0.5f;
             for (int i = -1; i <= 1; i++)
-                ci.DrawCircle(new Vector2(c.x + i * 11f, c.y - 2f), 3.5f, UiKit.INK);
+                ci.DrawCircle(new Vector2(c.x + i * 11f, c.y - 2f), 3.5f, UiKit.TEXT);
         }
     }
 }

@@ -140,7 +140,7 @@ namespace WolfArena.UI.Hud
             Color ink = Ink(IsPressed(CALL), wait <= 0.0);
             ink.a *= (float)o;
             HudDraw.Ground(ci, c, r, HudDraw.FIRE_BG, o);
-            HudDraw.Ring(ci, c, r - 1.0 * px, A(HudDraw.FIRE_LINE, HudDraw.FIRE_LINE.a * (wait > 0.0 ? 0.4 : 1.0) * o), 2.0 * px);
+            HudDraw.Ring(ci, c, r - 1.0 * px, A(UiKit.TEXT, HudDraw.FIRE_LINE.a * (wait > 0.0 ? 0.4 : 1.0) * o), 2.0 * px);
             if (wait > 0.0)
                 HudDraw.Ring(ci, c, r - 1.5 * px, A(Color.white, o), 3.0 * px, 1.0 - wait);
             team.Hand(ci, c - P(0.0, r * 0.14), r * 0.86, ink, ink);
@@ -152,7 +152,7 @@ namespace WolfArena.UI.Hud
         {
             double left = 1.0 - (UP_SAY_S - upT) / UP_EDGE_S;
             if (upT > 0.0 && left > 0.0)
-                EdgeGlow(ci, vs, A(UiKit.ACCENT, UP_EDGE * left), vs.y * UP_DEEP);
+                EdgeGlow(ci, vs, A(UiKit.OURS, UP_EDGE * left), vs.y * UP_DEEP);
         }
 
         /// ... and BACK UP over the health line, which stands there again.

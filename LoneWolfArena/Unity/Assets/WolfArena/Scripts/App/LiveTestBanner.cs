@@ -52,7 +52,7 @@ namespace WolfArena.App
         const string ObjectName = "WolfArena.LiveTestBanner";
         const float RefWidth = 1280f;     // project.godot window/size/viewport_width
         const float RefHeight = 720f;     // project.godot window/size/viewport_height
-        static readonly Color PlateColor = new Color(Palette.DangerFill.r, Palette.DangerFill.g, Palette.DangerFill.b, 0.9f);
+        static readonly Color PlateColor = new Color(UiKit.DANGER_LO.r, UiKit.DANGER_LO.g, UiKit.DANGER_LO.b, 0.9f);
 
         static LiveTestBanner instance;
 

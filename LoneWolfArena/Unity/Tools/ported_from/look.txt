@@ -41,8 +41,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE FORMS OF THE KIT
   A9B3AE (UiKit.Button; it was each kind's own colour, darker, its word at 45 %). A held button is drawn at 0.96 of its
   size (0.98 when wider than 300 px, not at all when wider than 640) within 0.05 s and comes back in 0.12 s, a tap shows
   for 0.08 s at least, in a scrolling list it waits 0.06 s for the list (UiButton.PRESS_SCALE and its neighbours); the
-  place a finger can be on stays whole. The bold of the condensed caps is thinner and airier: weight 0.35 (0.75 is
-  TextCore's), 3 hundredths of an em after each letter (0.8 before; UiFonts.CAPS_WEIGHT, CAPS_SPACING).
+  place a finger can be on stays whole. The letters are three cuts of one family (UiFonts, Tools/fonts/cut_letters.py) with no
+  made-up bold or slant: words 600, titles, buttons and numbers 800, the room between capitals inside the letters.
   Tests: Tests/UI/UiKitDrawTests.cs, UiKitControlsTests.cs, SettingsPanelTests.cs (TheChosenRowHasATealBarAtItsLeft),
   PaletteTests.cs (AnOpenTabIsTealAndAClosedOneQuiet, AButtonThatCannotBePressedStillReads), ButtonPressTests.cs,
   HudQuestionTests.cs, ModeHelpTests.cs, KeyboardLiftTests.cs, HudEditorTests.cs, LoginTests.cs.
@@ -61,7 +61,7 @@ NEW IN UNITY, no Godot source (the game's own look): THE SCORE STRIP
   Tests: Tests/UI.Hud/HudInfoTests.cs (TheScoreStripIsOneStraightDarkPlateAtTheTop and the seven after it),
   Tests/UI/Canvas/HudDrawTests.cs (ADropStandsOnItsBellyAndItsWaterStandsLevel).
 NEW IN UNITY, no Godot source (the game's own look): THE FIRE SIGN
-  The fire button is a black disc (.87 in linear light: half of the floor's brightness is left) in a dark band out to 1.22 of
+  The fire button is a black disc (.83 in linear light: half of the floor's brightness is left) in a dark band out to 1.22 of
   its radius (alpha .43; Godot .16), a thin pale ring (1.5 of 720, thicker in the upper left and the lower right quarter), its four
   ticks and Godot's dots at 1.42 (HudDraw.FireFrame, FIRE_LINE). The sign on it is a rifle round that points to the upper left with
   a pale spark on each side of its foot (Resources/Art/Hud/v_fire.png, painted by Tools/look/make_look.py, part "fire"), drawn
@@ -77,7 +77,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE FOUR MEMBERS
   Tests: Tests/Core.Rules/LineupRulesTests.cs (TheFourMembersHaveOurFourColours), Tests/UI.Hud/HudTeamTests.cs
   (TheFourMembersAreToldApartAndRead, ATeammatesNumberReadsOnHisDotOnTheMinimap).
 NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
-  HudDraw's colours (their names stay): what is on or chosen is yellow as in the Godot game (GOLD, YELLOW, ON_INK);
+  HudDraw's colours (their names stay): what is on or counts is yellow as in the Godot game (GOLD, YELLOW, ON_INK); what is
+  chosen on a panel or in the HUD editor and the player's own name in a list are the menus' light teal 3FE0C5;
   danger, a headshot's number and the last seconds -> E8452C (RED, DMG_HEAD); a headshot's line in
   the list of eliminations -> FF7D66 (FEED_HEAD; the marks of a hit: cross.txt); the panel of the gun in hand (HUD.Draw.cs): a tick for each
   round along its foot, for every two over 30 (Godot: one bar), marigold in the last quarter of the magazine (Godot: orange from half of it),
@@ -106,7 +107,8 @@ NEW IN UNITY, no Godot source (the game's own look): THE MATCH SCREEN'S MARKS
   FEED_LIFE_MINE); a line about my own kill has a teal bar at the left end of its plate (HUD.Info.cs FEED_MINE).
   THE STICK IS NEARLY AWAY AT REST. Then its ground is black at .22 (.55 while a thumb holds it, with a ring of dots inside the
   line), its thumb light grey, .29 of the ring's radius (HUD.Draw.cs STICK_*); held, the thumb goes out to the line itself (Godot .62
-  of the way), and an arc outside the line at the thumb's side says that he runs by it. What the stick does is as it was. The
+  of the way), and an arc outside the line at the thumb's side says that he runs by it (not in a crouch or lying: he
+  only walks then). What the stick does is as it was. The
   medkit's place .1832 -> .27: right of the stick, where a thumb at full push does not touch it; a saved layout in which it was
   never moved follows (HudLayout.cs MOVED).
   A wall or a frag in hand: its sign is yellow, FIRE throws it when it is let go, and a tap on the gun's panel takes it back
@@ -186,44 +188,42 @@ NEW IN UNITY, no Godot source (the game's own look): THE LOADING PAGE
   Tests: Tests/UI/LoadingTests.cs (WhereWhatAndHowFarStandAtTheLowerLeft, TheProgressIsWaterThatRises,
   TheRisingWaterAllocatesNothing, OurBoot), Tests/UI/MatchCardTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE LOBBY'S YARD
-  The lobby's stage is a goods yard on a clear evening of the monsoon (LobbyStage.cs). Sky .12 .04 .32 -> a deep blue
-  .25 .37 .45 over one warm band 1 .72 .42 (SKY_CURVE .11 -> .06), sun 1 .62 .38 -> 1 .74 .48, ambient colour .58 .5 .62 ->
-  .54 .62 .64 (energy .34 -> .44: the shaded side of a stack still shows its paint), haze .86 .58 .5 -> .50 .66 .72
-  (Core.Rules/LobbyLookRules.cs). (The first sky of our own, slate .357 .404 .427 with a grey haze, was the colour of
-  wet concrete: a fifth of the colour a lobby has.) The hero's cool edge
-  .3 .72 1 -> .55 .80 .86, his warm one 1 .55 .25 -> 1 .70 .42, the fill .75 .8 1 -> .76 .88 .90; the key light 2.5
-  -> 2.75 and the fill .42 -> .65 strong, so that he is seen before the yard and his white shirt keeps its folds; all places and ranges and the face light are as they
-  were. The ground is wet and dark with the sky's blue in it: .17 .24 .27, roughness .3. Five containers, none on another
-  (there were seven, two high either side: a grey wall), in strong paints (river green, turmeric, brick), stand on
-  soft shadows of their own; the long one is plain (an emblem lay behind his hand); one lamp on a post with
-  its light on the wet ground replaces two floodlight masts. The podium is worn, dull steel (.42 .42 .44 -> .27 .32 .33,
-  metallic .75 -> .35, roughness .38 -> .5) with a soft shadow round its foot; its edge is a thin line (.04 -> .016 m) of
-  slate, its light on the ground less than half as strong. A member's platform has one line round its upper edge, one
-  thin ring and little light on the ground (LobbyStage.Lineup.cs). Under each shoe of everybody on the stage lies a soft
-  shade, 34 x 16 cm, on every level (LobbyStage.Feet.cs).
+  The lobby's stage is a goods yard by the harbour on a sunny day (LobbyStage.cs; until 26 December a clear evening of the monsoon,
+  too dark for a first picture). Sky .12 .04 .32 -> a strong blue .15 .42 .72 that is nearly white over the horizon, .86 .94 .98
+  (SKY_CURVE .11 -> .06); the sun, which stood low behind the yard, 1 .62 .38, stands high before it, 1 .96 .88, 1.1 -> .85 strong,
+  so the yard's near sides are the lit ones; ambient colour .58 .5 .62 -> .72 .84 .96 (energy .34 -> .42), haze .86 .58 .5 -> .74 .86 .94
+  (Core.Rules/LobbyLookRules.cs). The hero's cool edge .3 .72 1 -> .72 .87 1, his warm one 1 .55 .25 -> 1 .92 .82, the fill
+  .75 .8 1 -> .80 .90 1 and .42 -> .56 strong; the key light 2.5 -> .88, because the sun lights him too: with more his white shirt
+  burnt out and lost its folds. The lamps' places and ranges and the face light are as they were. The ground is clean light concrete,
+  .90 .93 .94, roughness .3. Five containers, none on another, in clear paint (harbour blue, yellow, vermilion, sky blue, white), stand on
+  soft shadows of their own; one lamp on a post, not lit by day, stands for two floodlight masts. The podium is dull blue steel
+  (.42 .42 .44 -> .47 .55 .61, metallic .75 -> .35, roughness .38 -> .5), plainly darker than the light ground, with a soft shadow round
+  its foot; its edge is a thin line (.04 -> .016 m) of slate, its light on the ground less than half as strong. A member's platform
+  has one line round its upper edge, one thin ring and little light on the ground (LobbyStage.Lineup.cs). Under each shoe of everybody
+  on the stage lies a soft shade, 34 x 16 cm, on every level (LobbyStage.Feet.cs). No rain falls (its layer and its shader are gone:
+  one draw and one see-through layer over the whole picture less), and nothing large is green or teal.
   Teal is what goes: PLAY, lit from above and brighter than every other button (45F0DA at its upper edge, 1FCDBB at its
-  water, the water 0C8379, its line A8FFF0: Palette.Play..., UiKit.HERO_PLAY), on a dark bed
-  over the wet ground, dark from the bar's upper edge on (Lobby.cs DrawFootBed): its plate is three times as bright as
-  what lies round it. The pluses over the empty places are cream, the arrow of FRIENDS and RECENT
+  water, the water 0C8379, its line A8FFF0: Palette.Play..., UiKit.HERO_PLAY), on a dark bed over the ground, dark from the bar's
+  upper edge on (Lobby.cs DrawFootBed). The pluses over the empty places are cream, the arrow of FRIENDS and RECENT
   is cream. The voice pill is there only with somebody to talk to: in a lobby group or a custom room, or while the note
   that the microphone was refused runs (VoiceButtons.cs Wanted); it comes and goes in .15 s.
-  The far card is a picture of workshops with lit windows, brick stacks, a water tank, rain trees and palms before a warm
-  band under a blue sky with lit clouds (Resources/Art/UI/lobby_skyline.png: the clouds are rendered by
-  Tools/look/monsoon_hall.py, view "yard", their colours and the works painted by Tools/look/yard_card.py; its soft edges
-  are as they were): no cranes. The sky's reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
-  Near him (LobbyStage.Near.cs) stand an open container in warm clay with its lamp on, a crate and a drum in it, and a
-  crate with two slate blue drums on the other side. The lamp is none of the engine's: what it gives the walls, the
-  floor and the goods is worked out once, when the stage is built, and added to them as colours. Five draws, under 8,000
-  triangles. It is away with a friend in the row, under WARDROBE and under PROFILE.
+  The far card is a picture of the works in white and brick with trees and palms before a blue sky with white clouds
+  (Resources/Art/UI/lobby_skyline.png, Tools/look/day_card.py with yard_card.py's works; its soft edges are as they were). The
+  sky's reflection (Resources/Art/Sky/lobby_sky.bytes) is baked from the new sky.
+  Near him (LobbyStage.Near.cs) stand an open white container with its lamp on, a crate and a blue drum in it, and a
+  crate with two blue drums on the other side. The lamp is none of the engine's: what it gives the walls, the
+  floor and the goods is worked out once, when the stage is built, and added to them as colours. Four draws, under 8,000
+  triangles. It is away with a friend in the row, under WARDROBE and under PROFILE. Under WARDROBE the yard gets a third darker
+  (DARK_YARD .42 of the light, which was .08: a day still), so that the eye goes to his clothes.
   The pictures of the stage's light in the goldens were made in the first game's colours: the tests prove the formulas
   with those (Tests/Editor/StageLightTests.cs) and hold ours to their own rules.
-  Tests: Tests/App/LobbyStageNearTests.cs, Tests/UI/PaletteTests.cs (PlaysWordReadsOnItsOwnBrighterTeal),
-  Tests/App/LobbyStageLookTests.cs (TheYardIsAMonsoonsYard, EveryStackOnTheGroundLiesOnItsShadow,
+  Tests: Tests/App/LobbyStageNearTests.cs, LobbyStageDayTests.cs, Tests/UI/PaletteTests.cs (PlaysWordReadsOnItsOwnBrighterTeal),
+  Tests/App/LobbyStageLookTests.cs (TheYardIsASunnyDays, EveryStackOnTheGroundLiesOnItsShadow,
   ThePodiumIsADullPlateWithAThinLineOnItsShadow, ASoftShadeLiesUnderEveryShoeAndGoesWithTheFoot,
-  TheLampsLightRunsTowardTheCameraOnTheWetGround), Tests/UI/LobbyTests.cs (ADarkBedLiesBehindPlay),
+  TheLampHangsOverTheGround), Tests/UI/LobbyTests.cs (ADarkBedLiesBehindPlay),
   Tests/UI/VoiceButtonsTests.cs (Pill_OnlyWithSomebodyToTalkTo_ComesAndGoesSoftly),
-  Tests/App/LobbySceneTests.cs, Tests/Editor/StageLightTests.cs
-  (TheLampsColoursAreAMonsoonEvenings, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.
+  Tests/App/LobbySceneTests.cs, WardrobeDarkHallTests.cs, Tests/Editor/StageLightTests.cs
+  (TheLampsColoursAreASunnyDays, TheSkysFileIsWhatTheSkyGives), Tests/Game/World/LobbyLookTests.cs.
 NEW IN UNITY, no Godot source (the game's own look): THE HEALTH LINE
   The line at the bottom is made of blocks of 20 HP with a small gap between them (HUD.Info.cs HpBlocks): ten in a
   match, a half one at the end where a room's HP need it. It is .0125 of the height thick (was .0105). What a hit just

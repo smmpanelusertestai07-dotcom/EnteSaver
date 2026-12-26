@@ -71,10 +71,10 @@ namespace WolfArena.UI
         {
             new Color(0.36f, 0.5f, 0.64f), new Color(0.62f, 0.7f, 0.76f), new Color(0.34f, 0.33f, 0.31f), new Color(0.17f, 0.17f, 0.17f),
         };
-        static readonly Color GRID = new Color(1f, 1f, 1f, 0.05f);
-        static readonly Color GRID_MIDDLE = new Color(1f, 1f, 1f, 0.12f);
+        static readonly Color GRID = UiColor.WithAlpha(UiKit.LINE, 0.04f);
+        static readonly Color GRID_MIDDLE = UiColor.WithAlpha(UiKit.LINE, 0.13f);
         static readonly Color GLYPH = new Color(1f, 1f, 1f, 0.9f);
-        static readonly Color PANEL_COLOR = new Color(0.05f, 0.06f, 0.08f, 0.86f);
+        static readonly Color PANEL_COLOR = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
         /// <summary>The fine-move arrows, in order (Vector2.LEFT, UP, DOWN, RIGHT: y goes down).</summary>
         static readonly GVec2[] ARROWS = { GVec2.LEFT, GVec2.UP, GVec2.DOWN, GVec2.RIGHT };
 
@@ -295,7 +295,7 @@ namespace WolfArena.UI
             var selRow = new UiBox(false);
             selRow.Separation = 8;
             v.AddChild(selRow);
-            selLabel = UiKit.Label(HINT, 18, UiKit.ACCENT, "semi");
+            selLabel = UiKit.Label(HINT, 18, UiKit.TEXT, "semi");
             UiLayout.SetSizeFlagsHorizontal(selLabel, UiLayout.SIZE_EXPAND_FILL);
             selLabel.style.unityTextAlign = TextAnchor.MiddleLeft;   // vertical_alignment CENTER
             selRow.AddChild(selLabel);

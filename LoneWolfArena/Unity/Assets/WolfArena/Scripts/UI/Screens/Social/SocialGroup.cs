@@ -314,7 +314,7 @@ namespace WolfArena.UI
                 b.name = k == "<" ? "CodeKeyBack" : (k == "GO" ? "CodeKeyGo" : "CodeKey_" + k);
                 if (k == "GO")
                 {
-                    var tick = UiKit.Icon("v_tick", 34f, UiKit.INK);
+                    var tick = UiKit.Icon("v_tick", 34f, UiKit.ON_ACCENT);
                     tick.pickingMode = PickingMode.Ignore;
                     UiKit.Anchor(tick, 0.5f, 0.5f, 0.5f, 0.5f, -17f, -17f, 17f, 17f);
                     b.Add(tick);
@@ -453,7 +453,7 @@ namespace WolfArena.UI
             }
             UiLayout.KeepCanvasLayers(root);        // (over the notices and a popup opened since, under a match's loading)
             var p = new UiPanel { name = "AskToast" };
-            p.Panel = UiKit.Chamfer(new Color(0.05f, 0.05f, 0.045f, 0.96f), 12, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 14f, new[] { "tl", "br" });
+            p.Panel = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.96f), 12, 2, UiColor.WithAlpha(UiKit.LINE, 0.9f), 14f, new[] { "tl", "br" });
             int slot = FreeToastSlot();
             p.style.position = Position.Absolute;
             p.style.left = Length.Percent(50f);

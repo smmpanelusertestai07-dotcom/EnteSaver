@@ -40,7 +40,7 @@ namespace WolfArena.UI
             style.width = SearchTab.TAB_W;
             style.top = Length.Percent(100f);
             style.marginTop = GAP;
-            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, UiColor.WithAlpha(UiKit.ACCENT, 0.7f), 10f, new[] { "bl", "br" }));
+            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.PANEL, 14, 2, UiColor.WithAlpha(UiKit.LINE, 0.7f), 10f, new[] { "bl", "br" }));
             var col = new UiBox(true) { name = "WarmUpColumn", pickingMode = PickingMode.Ignore };
             col.Separation = 4;
             AddChild(col);
@@ -48,7 +48,7 @@ namespace WolfArena.UI
             Button.name = "WarmUpWithABot";
             Button.Pressed += () => tap?.Invoke();
             col.AddChild(Button);
-            GoesOn = UiKit.Label(GOES_ON_TEXT, 15, UiKit.ACCENT_LINE, "heavy");
+            GoesOn = UiKit.Label(GOES_ON_TEXT, 15, UiKit.TEXT, "heavy");
             GoesOn.name = "TheSearchGoesOn";
             GoesOn.style.unityTextAlign = TextAnchor.MiddleCenter;
             col.AddChild(GoesOn);

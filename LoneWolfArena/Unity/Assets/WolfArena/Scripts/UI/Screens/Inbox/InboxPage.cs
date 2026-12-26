@@ -282,7 +282,7 @@ namespace WolfArena.UI
             var hover = (StyleBoxFlat)normal.Duplicate();
             hover.BgColor = UiColor.Lightened(normal.BgColor, 0.08f);
             var down = (StyleBoxFlat)normal.Duplicate();
-            down.BgColor = UiColor.WithAlpha(UiKit.ACCENT, 0.25f);
+            down.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.16f);
             b.AddThemeStyleboxOverride("normal", normal);
             b.AddThemeStyleboxOverride("hover", hover);
             b.AddThemeStyleboxOverride("pressed", down);
@@ -317,10 +317,10 @@ namespace WolfArena.UI
         /// <summary>NEW, for what he has not read.</summary>
         static Label NewMark(string node)
         {
-            Label l = UiKit.Label("NEW", 17, UiKit.INK, "heavy");
+            Label l = UiKit.Label("NEW", 17, UiKit.ON_ACCENT, "heavy");
             l.name = node;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            StyleBoxFlat box = UiKit.Box(UiKit.ACCENT, 3, 0, null, 7f);
+            StyleBoxFlat box = UiKit.Box(UiKit.DOT, 3, 0, null, 7f);
             box.ContentMarginTop = 0f;
             box.ContentMarginBottom = 0f;
             SocialKit.LabelBox(l, box);
@@ -404,7 +404,7 @@ namespace WolfArena.UI
             if (isNew)
             {
                 st.BorderWidthLeft = 4;
-                st.BorderColor = UiKit.ACCENT;
+                st.BorderColor = UiKit.TEXT;
             }
             row.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetCustomMinimumSize(row, new Vector2(0f, 64f));
@@ -730,7 +730,7 @@ namespace WolfArena.UI
                 var row = new UiBox(false);
                 row.Separation = 10;
                 v.AddChild(row);
-                var dot = new UiColorRect { Color = UiKit.ACCENT, pickingMode = PickingMode.Ignore };
+                var dot = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.34f), pickingMode = PickingMode.Ignore };
                 UiLayout.SetCustomMinimumSize(dot, new Vector2(6f, 6f));
                 UiLayout.SetSizeFlagsVertical(dot, UiLayout.SIZE_SHRINK_BEGIN);
                 dot.style.top = 8f;
@@ -976,7 +976,7 @@ namespace WolfArena.UI
             head.AddChild(when);
             col.AddChild(head);
             var p = new UiPanel();
-            p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, m.Mine ? new Color(1f, 1f, 1f, 0.22f) : UiColor.WithAlpha(CoinsDraw.GREEN, 0.5f), 12f);
+            p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, m.Mine ? UiColor.WithAlpha(UiKit.LINE, 0.16f) : UiColor.WithAlpha(CoinsDraw.GREEN, 0.5f), 12f);
             UiLayout.SetSizeFlagsHorizontal(p, side);
             Label l = UiKit.Label(m.Words, 18, UiKit.TEXT, "semi");
             l.name = "SupportMsgWords";

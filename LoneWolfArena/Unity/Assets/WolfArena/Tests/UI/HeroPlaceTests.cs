@@ -290,11 +290,11 @@ namespace WolfArena.UI.Tests
             }
             foreach (KeyValuePair<string, string[]> lines in ResultsRules.TAGLINES)
             {
-                Middle(ResultsRules.TitleText(lines.Key), "italic", 80, 62f, 134f);
+                Middle(ResultsRules.TitleText(lines.Key), "heavy", 66, 62f, 134f);
                 foreach (string line in lines.Value)
                     Middle(line, "bold", 22, 142f, LINE_BOTTOM);
             }
-            Reads("the mode's name", UiKit.TEXT, 40f, 40f + UiKit.StringWidth("heavy", "TRAINING GROUND", 36), 24f, 64f);
+            Reads("the mode's name", UiKit.TEXT, 40f, 40f + UiKit.StringWidth("heavy", "TRAINING GROUND", 29), 24f, 64f);
             Reads("the arena's name", new Color(0.72f, 0.72f, 0.74f), 40f, 40f + UiKit.StringWidth("heavy", "CARGO CAGE", 28), 64f, 92f);
             Reads("the level", UiKit.TEXT, w * 0.026f + 110f, w * 0.37f, h * 0.885f, h * 0.925f);
             Reads("how far to the next", UiKit.TEXT_DIM, w * 0.37f - 80f, w * 0.37f, h * 0.885f, h * 0.925f);

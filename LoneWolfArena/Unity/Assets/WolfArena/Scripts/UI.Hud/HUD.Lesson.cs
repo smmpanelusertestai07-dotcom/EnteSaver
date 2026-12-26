@@ -27,7 +27,7 @@ namespace WolfArena.UI.Hud
         const double LESSON_FS = 0.04, LESSON_H = 0.066, LESSON_SIDE = 0.026, LESSON_UNDER = 0.02, LESSON_RING = 0.0056, LESSON_OUT = 0.013;
         /// Where one drags to look: this far right of the middle and over it, a ring as large as a button (of u).
         const double LOOK_X = 0.43, LOOK_Y = 0.07, LOOK_R = 0.055;
-        static readonly Color LESSON_HAND = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
+        static readonly Color LESSON_HAND = UiKit.TEXT;
 
         readonly Vector2[] lessonNose = new Vector2[3], lessonFinger = new Vector2[4];
 
@@ -127,7 +127,7 @@ namespace WolfArena.UI.Hud
             var p = new Vector2((float)x + lift, (float)y + lift);
             if (down > 0.0)
                 ci.DrawArc(p, tip * 1.7f, 0f, Mathf.PI * 2f, 32, A(LESSON_HAND, 0.55 * a), (float)(0.004 * u), true);
-            DrawFinger(ci, p, tip + (float)(0.004 * u), A(UiKit.INK, 0.85 * a), u);
+            DrawFinger(ci, p, tip + (float)(0.004 * u), A(UiKit.GLASS, 0.85 * a), u);
             DrawFinger(ci, p, tip, A(LESSON_HAND, a), u);
         }
 

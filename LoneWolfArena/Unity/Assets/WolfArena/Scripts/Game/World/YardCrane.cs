@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace WolfArena.Game.World
 {
-    /// A marigold beam across the hall on two rails along the walls, a bottle green hoist under it, a vermilion block and a hook on two
+    /// A marigold beam across the hall on two rails along the walls, a blue hoist under it, a vermilion block and a hook on two
     /// ropes over the middle bay. One mesh in one paint that takes its colours from its corners: one draw call, on every level of the
     /// graphics. What only a near eye sees, the rails' brackets and the hoist's hanging cable, goes with the small detail of the roof,
     /// which LOW leaves out. Metres in the hall's own space (x along it, y up, z across), as MapBuilder's.
@@ -21,8 +21,8 @@ namespace WolfArena.Game.World
         /// The rails' height and how far they are from the hall's middle line; from one stiffener of the beam to the next.
         const float RAIL_Y = 6.94f, RAIL_Z = 14.1f, PANEL = 2f;
 
-        static readonly Color Marigold = Rgb(240, 162, 28), Worn = Rgb(207, 196, 171), Green = Rgb(85, 105, 92), Vermilion = Rgb(232, 69, 44),
-            Steel = Rgb(110, 125, 118), Iron = Rgb(75, 88, 82), Rope = Rgb(44, 49, 48);
+        static readonly Color Marigold = Rgb(240, 162, 28), Worn = Rgb(207, 196, 171), Blue = Rgb(74, 132, 184), Vermilion = Rgb(232, 69, 44),
+            Steel = Rgb(122, 138, 152), Iron = Rgb(82, 92, 102), Rope = Rgb(46, 49, 54);
 
         /// How light each panel of the beam is: old paint, touched up now and then.
         static readonly float[] Panels = { 0.93f, 1f, 0.96f, 1.02f, 0.94f, 1f, 0.97f, 0.92f, 1f, 0.95f, 1.01f, 0.94f };
@@ -56,7 +56,7 @@ namespace WolfArena.Game.World
         // what the beam rests on at one side of the hall: a carriage on two wheels, and the rail along the wall
         static void Rail(MapKit kit, float end)
         {
-            Box(kit, 0f, 7.5f, end * RAIL_Z, 2.6f, 0.46f, 0.36f, Green, NoTop);
+            Box(kit, 0f, 7.5f, end * RAIL_Z, 2.6f, 0.46f, 0.36f, Blue, NoTop);
             foreach (float x in new[] { -1f, 1f })
                 Box(kit, x, 7.2f, end * RAIL_Z, 0.32f, 0.2f, 0.14f, Iron, NoTop);
             Box(kit, 0f, RAIL_Y, end * RAIL_Z, (float)MapBuilder.HX * 2f - 0.4f, 0.3f, 0.2f, Steel, new[] { "+y", "+x", "-x", end > 0f ? "+z" : "-z" });
@@ -67,9 +67,9 @@ namespace WolfArena.Game.World
         static void Hoist(MapKit kit)
         {
             const float Z = HOIST_Z, FOOT = Y - HIGH - 0.05f;
-            Box(kit, 0f, FOOT - 0.3f, Z, 1.2f, 0.56f, 1f, Green, NoTop);
+            Box(kit, 0f, FOOT - 0.3f, Z, 1.2f, 0.56f, 1f, Blue, NoTop);
             foreach (float side in new[] { -1f, 1f })
-                Box(kit, side * 0.43f, FOOT + 0.1f, Z, 0.06f, 0.5f, 0.8f, Green * 0.84f);
+                Box(kit, side * 0.43f, FOOT + 0.1f, Z, 0.06f, 0.5f, 0.8f, Blue * 0.84f);
             Round(kit, new Vector3(0f, FOOT - 0.58f, Z), Vector3.right, Vector3.up, 0.2f, 1.36f, 8, Iron);
             Box(kit, 0.78f, FOOT - 0.3f, Z, 0.36f, 0.34f, 0.5f, Iron, NoTop);
             float drum = FOOT - 0.7f, block = BLOCK_Y + 0.25f;

@@ -252,3 +252,51 @@ test('keys: a new operator, never over an old one', async () => {
   assert.ok(open_.includes(`\nseal ${k.seal.pub}\nsign ${k.sign.pub}\n`) && !open_.includes(k.seal.key) && !open_.includes(k.sign.key) && !r.said.includes(k.seal.key));
   assert.equal((await tool(['keys', ...files])).code, 1);
 });
+
+test('nobody plays: said by a file of its own as long as it is so, for whoever wants to switch the machine off', async () => {
+  const h = await keeper();
+  const idle = async () => {
+    await h.k.once();
+    return existsSync(join(h.dirs.box, 'idle'));
+  };
+  assert.equal(await idle(), false, 'eight players');
+  h.said.is = { ...MATCH, procs: [proc({ rooms: 0, players: 0 })] };
+  assert.equal(await idle(), true);
+  h.said.is = { ...MATCH, procs: [proc({ rooms: 0, players: 0 }), proc({ rooms: 0, players: 0, outbox: 1 })] };
+  assert.equal(await idle(), false, 'a result still waits for wa-api');
+  h.said.is = { v: 1, load: { began: 1, at: 'solo 40', done: false, failed: '', lines: [] } };
+  assert.equal(await idle(), false, 'the load test runs');
+  h.said.is = null;
+  h.pass(120000);
+  assert.equal(await idle(), false, 'it only does not answer');
+  // (a match server that an order has stopped is not there: a minute later that counts)
+  h.k.url = await web(() => {});
+  await new Promise((r) => servers.at(-1).close(r));
+  assert.equal(await idle(), false);
+  h.pass(61000);
+  assert.equal(await idle(), true);
+});
+
+test('its own clock is in the state, and a machine without one says nothing of it', () => {
+  assert.equal(level(state(), 'its clock'), '');
+  assert.equal(level(state({}, [/$/, `ends ${AT + 4 * 3600}\n`]), 'its clock'), 'ok');
+  assert.equal(level(state({}, [/$/, `ends ${AT + 1800}\n`]), 'its clock'), 'look');
+});
+
+test('mine: whether the private file here belongs to operator.txt; line: what the job has sealed', async () => {
+  const dir = folder(), file = join(dir, 'k.json'), pub = join(dir, 'o.txt');
+  const said = [];
+  const does = (...a) => run([...a, '--keys', file], { say: (l) => said.push(l), note: (l) => said.push(l), out: (l) => said.push(l) });
+  writeFileSync(file, JSON.stringify(OP));
+  writeFileSync(pub, `seal ${OP.seal.pub}\nsign ${OP.sign.pub}\n`);
+  assert.equal(await does('mine', '--operator', pub), 0);
+  assert.match(said.pop(), new RegExp(`^MINE +${OP.seal.pub.slice(0, 8).replace(/[+/]/g, '\\$&')}: `));
+  for (const wrong of [`seal ${newPair('seal').pub}\nsign ${OP.sign.pub}\n`, `seal ${OP.seal.pub}\nsign ${newPair('sign').pub}\n`, '']) {
+    writeFileSync(pub, wrong);
+    assert.equal(await does('mine', '--operator', pub), 1);
+    assert.match(said.pop(), /is NOT the other half of operator\.txt/);
+  }
+  assert.equal(await does('line', seal(OP.seal.pub, 'the line of the job', 'HOUSE a1 203-0-113-7.sslip.io ready\n')), 0);
+  assert.equal(said.pop(), 'HOUSE a1 203-0-113-7.sslip.io ready\n');
+  assert.equal(await does('line'), 2);
+});

@@ -2,13 +2,15 @@
 // THE OPERATOR'S TOOL for a match host on a rented machine (HOUSE.txt in this folder):
 //
 //   node house/house.mjs keys <private file> <public file>      a new operator: once, before the first machine
+//   node house/house.mjs mine                                   is the private file here the other half of operator.txt?
 //   node house/house.mjs text --host <name> --api <https address> --commit <hash> --operator <public file>
-//                             [--name h1] [--cores N] [--free-gb N] [--mail <address>] [--orders <address>]
-//                             [--reserve <address>] [--repo <address>]
+//                             [--name h1] [--cores N] [--free-gb N] [--hours N] [--mail <address>]
+//                             [--orders <address>] [--reserve <address>] [--repo <address>]
 //                                                                the start text, for the field "user data"
 //   node house/house.mjs paste --api <https address> --commit <hash> [--host <name>] [--name g1] [--cores 8|4|2]
 //                                                                the one line for the browser shell (google.sh)
 //   node house/house.mjs box <host>       opens the machine's keys, into a file for wa-api's secrets
+//   node house/house.mjs line <text>      opens what GitHub's job has sealed for the operator (job.sh)
 //   node house/house.mjs state <host>     how the machine is; ends with 1 when something is wrong
 //   node house/house.mjs order <machine> <order> [--now] [--hours N] [--values <file>] [--out <file>]
 //                                         writes and signs one order; it counts once it is published
@@ -16,8 +18,8 @@
 //   the orders:  run <commit> | restart | join | host <name> | limits --values <file> | keys-gone | keys-again |
 //                check | load [solo,squad,br] | stop
 //
-//   --keys <file>    the operator's private file (without it: operator.json in the folder .lonewolf of the home
-//                    folder). It opens every machine's box and signs every order: never into the repository
+//   --keys <file>    the operator's private file (without it: house_operator.json in the folder .lonewolf of the
+//                    home folder). It opens every machine's box and signs every order: never into the repository
 //   --log            state: all of the last lines, not only the newest ten
 //   --at <file>      box, state: a box that somebody saved, when this computer does not reach the host: it is the text a
 //                    phone's browser shows at https://<host>/house/box, and it may be sent about
@@ -30,7 +32,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Stop, Usage, gitOf, started, wordsOf } from '../world/machine.mjs';
 import { repoOf } from '../world/vps.mjs';
-import { newPair, open, seal } from './seal.mjs';
+import { newPair, open, seal, sign, verify } from './seal.mjs';
 import { FORMS, ORDERS_AT, operatorOf, orderOf, textOf } from './start.mjs';
 import { long, look } from './state.mjs';
 
@@ -52,7 +54,7 @@ const read = (file, what) => {
   }
 };
 function operator(o) {
-  const text = read(o.keys ?? join(FOLDER, 'operator.json'), 'the operator\'s private file');
+  const text = read(o.keys ?? join(FOLDER, 'house_operator.json'), 'the operator\'s private file');
   try {
     const k = JSON.parse(text);
     if (k.v === 1 && k.seal?.key && k.sign?.key) return k;
@@ -104,12 +106,26 @@ const COMMANDS = {
     say(`WRITTEN     ${open_}: the public one. It goes into the start text; for google.sh it has to be house/operator.txt of the commit`);
   },
 
+  // A machine is made with the public half of the commit: without the other half here nobody could open its box or order it
+  mine(o, say) {
+    const k = operator(o);
+    const { SEAL, SIGN } = operatorOf(read(o.operator ?? join(HERE, 'operator.txt'), 'the operator\'s public file'));
+    let same = false;
+    try {
+      same = open(k.seal.key, 'mine', seal(SEAL, 'mine', 'yes')).toString() === 'yes' && verify(SIGN, 'mine', sign(k.sign.key, 'mine'));
+    } catch {
+      // (said here, in words)
+    }
+    if (!same) throw new Stop('the private file here is NOT the other half of operator.txt');
+    say(`MINE        ${SEAL.slice(0, 8)}: this private file opens and orders what operator.txt makes`);
+  },
+
   text(o, say, out) {
     const repo = o.repo ?? repoOf(o.git(['remote', 'get-url', 'origin']));
     let text;
     try {
       text = textOf({
-        name: o.name ?? 'h1', host: o.host, api: o.api, repo, commit: o.commit, cores: o.cores, free: o['free-gb'], mail: o.mail, orders: o.orders, reserve: o.reserve,
+        name: o.name ?? 'h1', host: o.host, api: o.api, repo, commit: o.commit, cores: o.cores, free: o['free-gb'], hours: o.hours, mail: o.mail, orders: o.orders, reserve: o.reserve,
         operator: read(o.operator ?? join(HERE, 'operator.txt'), 'the operator\'s public file'),
       });
     } catch (e) {
@@ -154,6 +170,11 @@ const COMMANDS = {
     say('              (MATCH_TICKET_KEY_NODE is a key for this host alone: a wa-api that does not know the name yet signs');
     say('              with MATCH_TICKET_KEY for every host, and HOUSE.txt, JOINING, says what to do then)');
     say('            4 players are on it? The order keys-gone, and both files deleted');
+  },
+
+  line(o, say, out) {
+    if (!o.words[0]) throw new Usage('line: which one? The text after SEALED in the log of the job');
+    out(`${open(operator(o).seal.key, 'the line of the job', o.words[0]).toString().trim()}\n`);
   },
 
   async state(o, say) {

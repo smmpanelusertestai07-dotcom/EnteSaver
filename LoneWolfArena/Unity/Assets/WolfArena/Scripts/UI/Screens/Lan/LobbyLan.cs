@@ -55,7 +55,7 @@ namespace WolfArena.UI
         {
             if (text == "")
                 return;
-            var off = UiKit.Label(text, 18, UiKit.ACCENT, "bold");
+            var off = UiKit.Label(text, 18, UiKit.TEXT, "bold");
             off.name = name;
             off.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(off);
@@ -113,7 +113,7 @@ namespace WolfArena.UI
                 GDict who = lan.Asking.Who;
                 var ask = new UiBox(false);
                 ask.Separation = 12;
-                var q = UiKit.Label(LanTexts.Asks(GV.Str(who.Get("name", "")), GV.Str(who.Get("id", ""))), 22, UiKit.ACCENT, "heavy");
+                var q = UiKit.Label(LanTexts.Asks(GV.Str(who.Get("name", "")), GV.Str(who.Get("id", ""))), 22, UiKit.TEXT, "heavy");
                 q.name = "LanAsk";
                 UiLayout.SetSizeFlagsHorizontal(q, UiLayout.SIZE_EXPAND_FILL);
                 q.style.whiteSpace = WhiteSpace.Normal;
@@ -217,10 +217,10 @@ namespace WolfArena.UI
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(24);
             var br = new[] { "br" };
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
+            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, br));
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, br));
             le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            le.AddThemeColorOverride("caret_color", UiKit.TEXT);
             if (digitsOnly)
             {
                 le.TextChanged += t =>

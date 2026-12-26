@@ -695,30 +695,16 @@ namespace WolfArena.Server.Tests
             Assert.That(log.Queue.Files().Count, Is.EqualTo(4), "one report a place");
         }
 
-        static object sink;
-
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++)
-                body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         /// App's frame loop runs Process every frame: a frame with nothing to do allocates nothing (before a sender is
         /// there, and after the first flush).
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void AQuietFrameAllocatesNothing()
         {
             DiagLog log = Started();
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe < 4 * 1024)
-                Assert.Ignore("GC.GetAllocatedBytesForCurrentThread counts no bytes on this runtime");
-            Assert.That(Allocated(() => log.Process(0.001), 10000), Is.EqualTo(0), "no sender yet: 10 s of frames");
+            Allocations.AssertNone("10 s of frames, no sender yet", () => log.Process(0.001), 10000);
             senderThere = true;
             log.Process(20.0);
-            Assert.That(Allocated(() => log.Process(0.001), 10000), Is.EqualTo(0), "after the first flush: 10 s of frames");
+            Allocations.AssertNone("10 s of frames after the first flush", () => log.Process(0.001), 10000);
         }
     }
 }

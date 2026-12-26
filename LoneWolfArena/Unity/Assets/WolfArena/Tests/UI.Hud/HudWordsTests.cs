@@ -658,7 +658,7 @@ namespace WolfArena.UI.Hud.Tests
         // ------------------------------------------------------------------------------------------- the gun's panel
 
         /// Every tile shows its weapon: the one in hand too (a teal line at its foot says so), and while the round's gun is
-        /// being picked, by the other one or on this phone.
+        /// being picked by the other one. While this phone picks, the gun page has the screen.
         [Test]
         public void NoTileOfTheGunsPanelIsEverEmpty()
         {
@@ -677,7 +677,12 @@ namespace WolfArena.UI.Hud.Tests
             Tiles("the other one picks", -1);
             side.Hud.OpenWeaponPick(HudKit.PICKABLE, "ar", 3f, id => { });
             Wait(0.1);
-            Tiles("this phone picks", -1);
+            var ci = new RecordingCanvas();
+            HudRedrawTests.Canvases(side.Hud).Find(c => c.name == "Hud Gun").DrawTo(ci);
+            Assert.That(ci.Calls, Is.Empty, "this phone picks: the page has the screen, no tile looks out beside it");
+            side.Hud.CloseWeaponPick();
+            Wait(0.1);
+            Tiles("the page is gone", -1);
         }
 
         /// Who bought no gun at the counter has the side arm in the gun's place too: it is shown once, in hand or not.
@@ -730,7 +735,8 @@ namespace WolfArena.UI.Hud.Tests
             }
         }
 
-        /// A button with nothing to do now is paler and still plain to see: its glyph has two fifths of its white.
+        /// A button with nothing to do now is paler and still plain to see: its glyph has HUD.OFF_GLYPH of its white (three
+        /// tenths: Tools/ported_from/look.txt; that this stands out from its disc by 2 : 1 and more: HudButtonsTests).
         [Test]
         public void AButtonWithNothingToDoNowIsPalerAndStillPlainToSee()
         {
@@ -740,13 +746,14 @@ namespace WolfArena.UI.Hud.Tests
             float full = Glyph("Hud reload");
             side.Player.AmmoNow = 30;
             Wait(0.1);
-            Assert.That(Glyph("Hud reload") / full, Is.InRange(0.38f, 0.5f), "RELOAD with a full magazine");
+            float paler = (float)HUD.OFF_GLYPH / HudDraw.GLYPH.a;
+            Assert.That(Glyph("Hud reload") / full, Is.EqualTo(paler).Within(0.005f), "RELOAD with a full magazine");
             side.Player.HoldFireNow = false;
             Wait(0.1);
             full = Glyph("Hud fire_r");
             side.Player.HoldFireNow = true;
             Wait(0.1);
-            Assert.That(Glyph("Hud fire_r") / full, Is.InRange(0.38f, 0.5f), "FIRE before the round");
+            Assert.That(Glyph("Hud fire_r") / full, Is.EqualTo(paler).Within(0.005f), "FIRE before the round");
         }
 
         /// Knocked down no button of the fight works: they are away, and all as bright as before when the man is up again. The gear and

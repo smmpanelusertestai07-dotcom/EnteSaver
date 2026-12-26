@@ -19,7 +19,7 @@ namespace WolfArena.Game
         static readonly GunPlace LoadUnder = new GunPlace(-0.075f, -0.150f, 0.100f, 42f, -4f, -52f);
         static readonly GunPlace LoadTop = new GunPlace(-0.080f, -0.150f, 0.100f, 40f, -2f, 12f);
         static readonly GunPlace LoadHand = new GunPlace(-0.010f, -0.130f, 0.330f, 26f, -24f, -22f);
-        static readonly GunPlace LyingLong = new GunPlace(-0.010f, -0.010f, -0.010f, 13f, -3f, -64f);
+        static readonly GunPlace LyingLong = new GunPlace(-0.010f, -0.010f, 0.015f, 13f, -3f, -64f);
         static readonly GunPlace LyingTop = new GunPlace(0f, -0.010f, 0f, 8f, -3f, -16f);
         static readonly GunPlace LyingHand = new GunPlace(-0.020f, 0.010f, -0.060f, 14f, -16f, -58f);
 

@@ -526,7 +526,7 @@ namespace WolfArena.Game
         // bot frozen. A pick round's prep is PREP_TIME, the next round's PREP_SHORT. A pick round (not against the dummy)
         // takes a custom room's forced gun (forced_pick) without the panel; else nobody holds a gun until the pick lands
         // (await_pick: the fists) and the pick panel opens until a second before the prep's end: this player's to pick
-        // (on preselected_pick, the cooldowns and the rounds strip), or the bot's to watch while it picks (offline, in
+        // (on preselected_pick, with the cooldowns), or the bot's to watch while it picks (offline, in
         // 2.5 to 5 s: the prep's ticks). The pair's second round says its gun. The profile's first match shows the HUD's
         // tips (9 s); then the "prep started" mark. The round's deaths and the room's rules come with STEP 2b's next parts.
         void StartPrep()
@@ -562,18 +562,17 @@ namespace WolfArena.Game
                 PickedWeapon = "";
                 Player.AwaitPick();             // (fists only until the pick: never the last pair's gun)
                 Bot.AwaitPick();
-                IReadOnlyList<bool> strip = Practice ? NoStrip : RoundRules.PickerRows(LastRound(), !NetGuest);
                 if (IPick())
                 {
                     Hud?.OpenWeaponPick(Weapons.PICKABLE, PreselectedPick(), (float)(PrepLeft - 1.0), OnWeaponPicked,
-                        PickCooldowns(), strip);
+                        PickCooldowns());
                 }
                 else
                 {
                     // The same panel read-only, until the bot's pick lands (the HUD watches picked_weapon); the line
                     // under PREPARE says it too once the panel is closed.
                     PickNote = Bot.DisplayName + " IS PICKING THE WEAPON";
-                    Hud?.WatchWeaponPick(Weapons.PICKABLE, (float)(PrepLeft - 1.0), Bot.DisplayName, PickCooldowns(), strip);
+                    Hud?.WatchWeaponPick(Weapons.PICKABLE, (float)(PrepLeft - 1.0), Bot.DisplayName);
                     if (!Online)
                         botPickT = Rng.RandfRange(2.5, 5.0);      // (long enough to see the panel it watches)
                 }
@@ -1213,7 +1212,6 @@ namespace WolfArena.Game
         readonly Dictionary<string, int> cooldowns = new Dictionary<string, int>();
         IReadOnlyDictionary<string, int> cooldownsView;
         int cooldownsRound = -1, cooldownsPicks = -1;
-        static readonly IReadOnlyList<bool> NoStrip = Array.AsReadOnly(new bool[0]);
         readonly List<string> botFree = new List<string>();
         readonly KeptPick keptPick = new KeptPick();        // this player's own pick, until its file has it (a team match's too)
         double botPickT = -1.0;         // _bot_pick_t: the bot's pick in (s), offline, while it picks this prep's gun

@@ -15,15 +15,15 @@ namespace WolfArena.UI
     /// </summary>
     public static class CoinsDraw
     {
-        public static readonly Color COIN_DARK = new Color(0.45f, 0.28f, 0f);
+        public static readonly Color COIN_DARK = UiKit.INK;
         public const float GEM_BIG_FILL = 0.70f * 0.94f;
         public const float GEM_SMALL_FILL = 0.94f * 0.94f;
-        public static readonly Color GEM_BLUE = new Color(0.45f, 0.82f, 1f);
-        public static readonly Color GEM_EDGE = new Color(0.06f, 0.33f, 0.62f);
-        public static readonly Color GEM_PLATE = new Color(0.03f, 0.08f, 0.16f, 0.94f);
-        public static readonly Color COIN_PLATE = new Color(0.1f, 0.075f, 0.03f, 0.92f);
+        public static readonly Color GEM_BLUE = UiKit.DIAMOND;
+        public static readonly Color GEM_EDGE = UiKit.INK;
+        public static readonly Color GEM_PLATE = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
+        public static readonly Color COIN_PLATE = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
         /// <summary>GREEN: what came in (a TRANSACTIONS row's +80, the PAID pills).</summary>
-        public static readonly Color GREEN = new Color(0.38f, 0.86f, 0.44f);
+        public static readonly Color GREEN = UiKit.TEXT;
         /// <summary>A big icon catches a shine this often (s) ..</summary>
         public const float SHINE_S = 4.5f;
         /// <summary>.. for this long.</summary>
@@ -54,14 +54,14 @@ namespace WolfArena.UI
         public static void DrawCoin(ICanvas2D ci, Vector2 c, float r)
         {
             HudDraw.Disk(ci, c + new Vector2(0f, r * 0.14f), r, COIN_DARK);      // (its edge, seen under it)
-            HudDraw.Disk(ci, c, r, UiKit.GOLD_EDGE);
-            HudDraw.Disk(ci, c, r * 0.84f, UiKit.GOLD);
-            HudDraw.Ring(ci, c, r * 0.6f, UiKit.GOLD_EDGE, Mathf.Max(1.5f, r * 0.1f));
+            HudDraw.Disk(ci, c, r, UiKit.INK);
+            HudDraw.Disk(ci, c, r * 0.84f, UiKit.COIN);
+            HudDraw.Ring(ci, c, r * 0.6f, UiKit.INK, Mathf.Max(1.5f, r * 0.1f));
             float k = r * 0.3f;
             fang[0] = c + new Vector2(-k, -k * 0.75f);
             fang[1] = c + new Vector2(k, -k * 0.75f);
             fang[2] = c + new Vector2(0f, k * 1.15f);
-            ci.DrawColoredPolygon(fang, UiKit.GOLD_EDGE);
+            ci.DrawColoredPolygon(fang, UiKit.INK);
         }
 
         /// <summary>draw_gem: our gem centred on `c` (2.2 r across, 1.9 r high): gem.png from a 20 px radius up,
@@ -167,9 +167,9 @@ namespace WolfArena.UI
                     float y = c.y - r * 0.5f - j * r * 0.42f;
                     ci.DrawSetTransform(new Vector2(x, y), 0f, new Vector2(1f, 0.42f));
                     ci.DrawCircle(new Vector2(0f, r * 0.32f / 0.42f), r, COIN_DARK);
-                    ci.DrawCircle(Vector2.zero, r, UiKit.GOLD_EDGE);
-                    ci.DrawCircle(Vector2.zero, r * 0.82f, UiKit.GOLD);
-                    ci.DrawArc(Vector2.zero, r * 0.58f, 0f, Mathf.PI * 2f, 20, UiKit.GOLD_EDGE, 1.2f);
+                    ci.DrawCircle(Vector2.zero, r, UiKit.INK);
+                    ci.DrawCircle(Vector2.zero, r * 0.82f, UiKit.COIN);
+                    ci.DrawArc(Vector2.zero, r * 0.58f, 0f, Mathf.PI * 2f, 20, UiKit.INK, 1.2f);
                     ci.DrawSetTransform(Vector2.zero, 0f, Vector2.one);
                 }
             }
@@ -183,7 +183,7 @@ namespace WolfArena.UI
         /// yellow), "notice" (an "i" on white).</summary>
         public static void DrawMark(ICanvas2D ci, Vector2 c, float r, string kind)
         {
-            Color col = kind == "notice" ? UiKit.TEXT : UiKit.ACCENT;
+            Color col = kind == "notice" ? UiKit.TEXT : UiKit.TEXT;
             HudDraw.Disk(ci, c, r, col);
             HudDraw.Ring(ci, c, r * 0.86f, UiColor.WithAlpha(UiKit.INK, 0.25f), Mathf.Max(1f, r * 0.06f));
             float u = r / 10f;
@@ -260,7 +260,7 @@ namespace WolfArena.UI
                 case "green":
                     return GREEN;
                 case "accent":
-                    return UiKit.ACCENT;
+                    return UiKit.TEXT;
             }
             return UiKit.BAD;
         }
@@ -284,9 +284,9 @@ namespace WolfArena.UI
             return c;
         }
 
-        static readonly Color EMPTY_STRIPE = new Color(1f, 1f, 1f, 0.16f);
-        static readonly Color EMPTY_BG = new Color(1f, 1f, 1f, 0.05f);
-        static readonly Color EMPTY_EDGE = new Color(1f, 1f, 1f, 0.22f);
+        static readonly Color EMPTY_STRIPE = UiColor.WithAlpha(UiKit.LINE, 0.16f);
+        static readonly Color EMPTY_BG = UiColor.WithAlpha(UiKit.LINE, 0.04f);
+        static readonly Color EMPTY_EDGE = UiColor.WithAlpha(UiKit.LINE, 0.16f);
 
         /// <summary>ui.gd empty_state (EmptyState): a small hazard-striped plate and `text` (EmptyText) under it, centred:
         /// what a list says when it has nothing to show.</summary>

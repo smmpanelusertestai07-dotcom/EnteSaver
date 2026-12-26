@@ -45,7 +45,8 @@ extends Node
 ##   slope as on its phone, its pads never in the slope, within PAD_OFF of its phone's;
 ## - online, two phones in one (the other phone's fighter run by the same code on a copy of the
 ##   stage, each phone drawing the other from its states, 20 a second, 0 to 1000 ms on the way):
-##   the two run and sprint head on at each other: they stop where they really touch, never pass
+##   the two run and sprint head on at each other (at 1000 ms also with the fists in hand, as fast as
+##   anyone runs): they stop where they really touch, never pass
 ##   through each other on either phone, neither comes deeper than SHOW_MAX into the other (really,
 ##   or as drawn on either phone), they end up within MEET_MAX of touching, and the player is
 ##   never pushed back harder than a light push; with the trip up to 250 ms longer than the phones
@@ -1202,16 +1203,25 @@ func _puppet_on_slope() -> void:
 ## is a round trip of 500, taken to be 250 each way); and from rest a step apart, both at once.
 func _two_phones() -> void:
 	for sprint: bool in [false, true]:
-		# (750 ms is the longest trip with which each phone sees the other start before they meet
-		# from 10 m apart at a sprint of 5.5 m/s: a faster sprint starts as much further off)
 		var off := SEEN_START * maxf(1.0, Fighter.SPRINT_SPEED / 5.5) if sprint else SEEN_START
+		# (750 ms is the longest trip with which each phone sees the other start before they meet
+		# from 10 m apart at 5.5 m/s: a faster run starts as much further off, by the speed the two
+		# really have, the gun in their hands with it. By the sprint alone, the first gun, a
+		# twentieth faster than it, had them meet before the start was seen. The shorter trips are
+		# seen in time from `off` with any gun)
+		var seen := SEEN_START * maxf(1.0, _ahead_speed(sprint) / 5.5)
 		for lat: int in [0, 100, 250, 500, 750]:
-			await _head_on(lat, sprint, lat, -1, off)
+			await _head_on(lat, sprint, lat, -1, seen if lat == 750 else off)
 		# The longest trip arena.ahead_trip takes (AHEAD_TRIP_MAX_S, half a measured round trip of 2 s),
 		# from far enough apart that each phone sees the other start before they meet (from 10 m they
 		# would not: a blind start). Its newest state carried on that long and the margin must fit in
 		# NetSmoother.AHEAD_MAX_MS: with 900 ms there they went 0.71 m deep sprinting, through.
 		await _head_on(1000, sprint, 1000, -1, 20.0)
+		if sprint:
+			# The same as fast as anyone runs, the fists in hand: the other's way ahead is 9 m long then
+			# and holds a body back anywhere along it (Fighter._near_bodies; asked for within 3.4 m of
+			# its two ends alone, it held nothing in between, and they went 0.58 m deep).
+			await _head_on(1000, sprint, 1000, -1, 20.0, Weapons.FISTS)
 		# [ms on the way to this phone, the phones take it to be, ms on the way to the other]
 		for c: Array in [[250, 150, 250], [280, 150, 280], [300, 150, 300], [350, 150, 350], [400, 150, 400],
 				[400, 250, 400], [400, 250, 100]]:
@@ -1226,14 +1236,16 @@ func _two_phones() -> void:
 ## `lat`: the ms the other's states take to this phone (`lat_b`: the player's to the other; -1: the
 ## same); `trip`: the ms the phones take it to be (RemoteFighter.trip_ms: in a match, half the
 ## measured round trip); `apart`: how far apart they start (m; under 5: from rest a step apart, a
-## blind start, where only never through is required).
-func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_START) -> void:
+## blind start, where only never through is required); `hand`: what both have in hand.
+func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_START, hand := Weapons.GUN) -> void:
 	if lat_b < 0:
 		lat_b = lat
 	var blind := apart0 < 5.0
 	var gap := Vector3(0, 0, -10)            # the other phone's copy of the stage
 	_place(p, O + Vector3(30, 0, 14), -PI / 2.0)
 	var other := _walker("OTHER PLAYER", Vector3(30.0 + apart0, 0, 14) + gap, PI / 2.0)
+	p.switch_weapon(hand)
+	other.switch_weapon(hand)
 	var pup_b := _tick_puppet("OTHER PLAYER HERE", Vector3(30.0 + apart0, 0, 14), trip)         # this phone's of the other
 	var pup_a := _tick_puppet("THE PLAYER THERE", Vector3(30, 0, 14) + gap, trip)    # the other phone's of the player
 	var mail: Array = []                     # [arrives, sent (ms on the ticks' clock), puppet, state]
@@ -1260,8 +1272,9 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_STA
 	var same := trip == lat and lat_b == lat
 	var way := ("%d ms on the way" % lat) if lat_b == lat else ("%d ms on the way here, %d there" % [lat, lat_b])
 	var start := (", from rest %.1f m apart" % apart0) if blind else ((", from %.1f m apart" % apart0) if apart0 != SEEN_START else "")
-	_begin("online, %s%s%s: the player and the other phone's player %s head on at each other" % [
-		way, "" if same else " (the phones take it to be %d)" % trip, start, "sprinting" if sprint else "running"])
+	_begin("online, %s%s%s%s: the player and the other phone's player %s head on at each other" % [
+		way, "" if same else " (the phones take it to be %d)" % trip, start, ", the fists in hand" if hand == Weapons.FISTS else "",
+		"sprinting" if sprint else "running"])
 	var worst := [0.0, 0.0, 0.0, INF, 0.0]   # [deepest really, drawn here, drawn there; the least x apart of the three; the biggest step back]
 	var last_x := [p.global_position.x]
 	var drive := func(i: int) -> void:
@@ -1290,10 +1303,22 @@ func _head_on(lat: int, sprint: bool, trip: int, lat_b := -1, apart0 := SEEN_STA
 			and apart <= 0.72 + MEET_MAX and float(worst[4]) <= Fighter.SOFT_PUSH + 0.005,
 		", deepest really %.3f m, drawn on this phone %.3f m, on the other %.3f m; at least %.2f m apart along the way (never through); pushed back at most %.3f m a tick; %.2f m apart at the end" % [
 			float(worst[0]), float(worst[1]), float(worst[2]), float(worst[3]), float(worst[4]), apart])
+	p.switch_weapon(Weapons.GUN)
 	other.queue_free()
 	pup_a.queue_free()
 	pup_b.queue_free()
 	await _tick(3)
+
+
+## How fast the player goes straight ahead with what he has in hand, sprinting or not, by the fighters'
+## own rule (the other phone's player has the same gun).
+func _ahead_speed(sprint: bool) -> float:
+	p.move_dir = Vector2(0, 1)
+	p.sprinting = sprint
+	var v := p.move_speed()
+	p.move_dir = Vector2.ZERO
+	p.sprinting = false
+	return v
 
 
 func _tick_puppet(nm: String, local: Vector3, trip: int) -> TickPuppet:

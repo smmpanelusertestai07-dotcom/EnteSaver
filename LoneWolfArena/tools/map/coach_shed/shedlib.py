@@ -69,27 +69,28 @@ def mix(a, b, t):
     return rgb(a) * (1.0 - t) + rgb(b) * t
 
 
-# The game's palette ("working India in the monsoon"): quiet colours only; nothing here shouts.
-CREAM = rgb("BDB297")
-CREAM_DK = rgb("A2987F")
-GREEN = rgb("55695C")
-RIVER = rgb("6B7F70")
-SLATE = rgb("6E787C")
-BRICK = rgb("91604F")
-BRICK_DK = rgb("6F4A3F")
-BLUE = rgb("5C7480")
-BLUE_DK = rgb("475A64")
-CLAY = rgb("8F8069")
-STEEL = rgb("5E6264")
-STEEL_DK = rgb("3E4344")
-IRON = rgb("4A4643")
-LIGHT = rgb("D2C9B2")
+# The game's palette, a harbour town on a sunny day: light, clean and clear, and nothing large is green or teal.
+CREAM = rgb("EBE4D2")
+CREAM_DK = rgb("CBC0A9")
+HARBOUR = rgb("3F74AC")
+PALE_BLUE = rgb("86AECD")
+SLATE = rgb("A6B4C0")
+BRICK = rgb("C55A43")
+BRICK_DK = rgb("96432F")
+BLUE = rgb("4C84B8")
+BLUE_DK = rgb("3A648E")
+CLAY = rgb("B5A488")
+STEEL = rgb("88939C")
+STEEL_DK = rgb("56606A")
+IRON = rgb("5A5D62")
+LIGHT = rgb("F2EDE0")
 WHITE = np.ones(3)
-# this hall's own face: slate blue walls under warm cream, bottle green steel, signs in the game's ink, paper and marigold
-WALL_BLUE = rgb("4F6F80")
-WALL_CREAM = rgb("C9BFA4")
-BOTTLE = rgb("55695C")
-BOTTLE_DK = rgb("3E5048")
+# this hall's own face, a warm morning: apricot walls under warm white, pale blue steel, a brick red coach and a cobalt one, signs in the
+# game's ink, paper and marigold
+WALL_LOW = rgb("DDA27E")
+WALL_HIGH = rgb("F0E7D3")
+COBALT = rgb("3D72B0")
+COBALT_DK = rgb("2C5688")
 INK = rgb("0E2329")
 PAPER = rgb("F3EBD8")
 MARIGOLD = rgb("F0A21C")

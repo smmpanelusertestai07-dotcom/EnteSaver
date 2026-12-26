@@ -37,7 +37,7 @@ namespace WolfArena.UI
         public const int LINE_SIZE = 17, FOUND_SIZE = 26;
 
         /// <summary>INK_DARK: the words on the yellow plate.</summary>
-        public static readonly Color INK_DARK = new Color(0.07f, 0.06f, 0.05f);
+        public static readonly Color INK_DARK = UiKit.INK;
 
         /// <summary>The seconds searched (the caller sets it, e.g. NetMatch.elapsed, or counts frames into it).</summary>
         public double Elapsed;
@@ -68,7 +68,7 @@ namespace WolfArena.UI
             UiKit.Anchor(this, 0.5f, 0f, 0.5f, 0f, -TAB_W * 0.5f, 0f, TAB_W * 0.5f, 0f);
             style.bottom = StyleKeyword.Auto;
             style.marginBottom = StyleKeyword.Null;
-            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 14, 2, UiKit.ACCENT_EDGE, 10f, new[] { "bl", "br" }));
+            AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.76f), 14, 2, UiKit.ACCENT_EDGE, 10f, new[] { "bl", "br" }));
             var row = new UiBox(false) { name = "SearchRow", pickingMode = PickingMode.Ignore };
             row.Separation = 10;
             AddChild(row);
@@ -86,8 +86,8 @@ namespace WolfArena.UI
             Cancel = UiKit.CloseButton(UiKit.TOUCH_MIN);
             Cancel.name = "SearchCancel";
             // (the X in a darker square on the yellow plate)
-            Cancel.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(0.1f, 0.085f, 0.05f, 0.92f), 4, 0, Color.clear, 0f));
-            Cancel.AddThemeStyleboxOverride("hover", UiKit.Box(new Color(0.18f, 0.15f, 0.09f, 0.95f), 4, 0, Color.clear, 0f));
+            Cancel.AddThemeStyleboxOverride("normal", UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.92f), 4, 0, Color.clear, 0f));
+            Cancel.AddThemeStyleboxOverride("hover", UiKit.Box(UiColor.WithAlpha(UiKit.CARD, 0.95f), 4, 0, Color.clear, 0f));
             UiLayout.SetSizeFlagsVertical(Cancel, UiLayout.SIZE_SHRINK_CENTER);
             Cancel.Pressed += () => OnCancel?.Invoke();     // (null from the frame somebody is found)
             row.AddChild(Cancel);

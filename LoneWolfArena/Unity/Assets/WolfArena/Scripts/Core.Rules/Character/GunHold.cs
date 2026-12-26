@@ -99,13 +99,16 @@ namespace WolfArena.Core.Rules.Character
         }
 
         // A long gun: the butt plate in front of the right shoulder. Standing, his chest is turned 40 degrees to his right
-        // (CharacterWeight.CHEST_STANDS) and the gun lies nearly along his look, low at his right side: whoever looks on from
-        // behind, as the player does, sees its butt and its front beside him. Running, it hangs steeper before his belly.
-        static readonly GunPlace LongReady = new GunPlace(0f, -0.120f, 0.080f, 48f, 29f, 8f);
-        static readonly GunPlace LongRun = new GunPlace(-0.020f, -0.090f, 0.100f, 59f, 40f, 18f);
-        static readonly GunPlace LongSprint = new GunPlace(-0.034f, -0.098f, 0.089f, 59f, 20f, 18f);
+        // (CharacterWeight.CHEST_STANDS) and the gun lies nearly along his look, low at his right side, the muzzle well down:
+        // whoever looks on from behind, as the player does, sees its butt and its front beside him, between his arm and his
+        // ribs. Running ahead, it lies across his chest, the muzzle down to his left, a long magazine turned out of his knee's way;
+        // running to a side (LongAside), a little lower, so that the player still sees it.
+        static readonly GunPlace LongReady = new GunPlace(-0.023f, -0.152f, 0.010f, 43.7f, 44f, 6.3f);
+        static readonly GunPlace LongRun = new GunPlace(-0.045f, -0.055f, 0.090f, 63f, 32f, 20f);
+        static readonly GunPlace LongAside = new GunPlace(-0.006f, -0.130f, 0.070f, 59f, 33f, 9.5f);
+        static readonly GunPlace LongSprint = new GunPlace(-0.020f, -0.098f, 0.089f, 59f, 20f, 18f);
         static readonly GunPlace LongCrouch = new GunPlace(-0.109f, 0.010f, 0.071f, 65f, 9f, 4f);
-        static readonly GunPlace LongAir = new GunPlace(-0.094f, -0.055f, 0.083f, 67f, 20f, 12f);
+        static readonly GunPlace LongAir = new GunPlace(-0.080f, -0.065f, 0.085f, 65f, 26f, 12f);
 
         // A handgun: the grip before the belly, both hands on it.
         static readonly GunPlace HandReady = new GunPlace(-0.147f, -0.330f, 0.226f, 45f, 52f, 0f);
@@ -116,11 +119,12 @@ namespace WolfArena.Core.Rules.Character
 
         /// <summary>
         /// Where the lowered gun is: `run`, `sprint`, `crouch` and `air` are how far he does each (0..1), `step` the stride
-        /// (-1 the left foot ahead .. 1 the right one): the gun swings a little with the steps.
+        /// (-1 the left foot ahead .. 1 the right one): the gun swings a little with the steps. `aside` is how much of a run
+        /// to the side it is (0 ahead or back .. 1).
         /// </summary>
-        public static GunPlace Low(bool stock, float run, float sprint, float crouch, float air, float step)
+        public static GunPlace Low(bool stock, float run, float sprint, float crouch, float air, float step, float aside = 0f)
         {
-            GunPlace p = GunPlace.Lerp(stock ? LongReady : HandReady, stock ? LongRun : HandRun, run);
+            GunPlace p = GunPlace.Lerp(stock ? LongReady : HandReady, stock ? GunPlace.Lerp(LongRun, LongAside, aside) : HandRun, run);
             p = GunPlace.Lerp(p, stock ? LongSprint : HandSprint, sprint);
             p = GunPlace.Lerp(p, stock ? LongCrouch : HandCrouch, crouch);
             p = GunPlace.Lerp(p, stock ? LongAir : HandAir, air);
@@ -133,7 +137,7 @@ namespace WolfArena.Core.Rules.Character
 
         /// <summary>The butt plate off the right shoulder joint in the aim's frame, the gun at the shoulder: on his clothes, not before
         /// them.</summary>
-        public const float ShoulderX = -0.066f, ShoulderY = 0.045f, ShoulderZ = 0.110f;
+        public const float ShoulderX = -0.066f, ShoulderY = 0.045f, ShoulderZ = 0.116f;
 
         /// <summary>A handgun's grip off the middle between the shoulders in the aim's frame, both arms out.</summary>
         public const float HandX = 0.035f, HandY = 0.045f, HandZ = 0.430f;

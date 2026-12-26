@@ -75,16 +75,17 @@ namespace WolfArena.Core.Rules.Tests
             // _face_point and _zone_pressure run on every tick of the bot's _think, _range_band on every tick it fights
             // (AGENTS.txt: per-frame code allocates nothing). Allocations.AssertNone runs the ticks twice: the first
             // makes what is made once (the JIT's work); the second must allocate nothing, under dotnet and in Unity's
-            // Editor alike.
+            // Editor alike (which may measure again).
             var zone = new BotZone();
             var rng = new Pcg32(404UL);
             Func<GVec3, GVec3> closestNavPoint = p => p + new GVec3(0.25f, 0f, -0.125f);
             var eye = new GVec3(0f, 1.6f, 0f);
             var position = new GVec3(30f, 0f, 8f);
             double yaw = 0.0, pitch = 0.0, far = 0.0;
-            long pressed = 0;
+            long pressed = 0, runs = 0;
             Allocations.AssertNone("10 s of a bot's ticks", () =>
             {
+                runs++;
                 for (int tick = 0; tick < 600; tick++)
                 {
                     var target = new GVec3((float)(tick % 40) - 20f, 1.4f, -12f);
@@ -94,7 +95,8 @@ namespace WolfArena.Core.Rules.Tests
                     far += BotRules.RangeBand(tick % 2 == 0 ? "SMG" : "SNIPER").y;
                 }
             });
-            Assert.That(pressed, Is.EqualTo(1200L), "a bot far outside the zone heads in on every tick");
+            Assert.That(runs, Is.GreaterThanOrEqualTo(2L));
+            Assert.That(pressed, Is.EqualTo(runs * 600), "a bot far outside the zone heads in on every tick");
             Assert.That(zone.Goal != GVec3.INF && far > 0.0 && !double.IsNaN(yaw + pitch), Is.True);
         }
 

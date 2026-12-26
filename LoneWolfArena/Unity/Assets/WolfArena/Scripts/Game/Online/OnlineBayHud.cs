@@ -61,9 +61,8 @@ namespace WolfArena.Game.Online
         public void ShowResult(string title, string sub = "", float delay = -1f) { }
         public bool ResultWon() => false;
         public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
-        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null) { }
+            IReadOnlyDictionary<string, int> cooldown = null) { }
+        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker) { }
         public string WeaponPicking() => "";
         public void FeedFighters(IFighterView killer, IFighterView victim) { }
         public void KnockBanner(string victimName) { }

@@ -404,28 +404,29 @@ namespace WolfArena.UI.Tests
             public FontStyle Style(string kind = "bold") => FontStyle.Normal;
         }
 
-        /// The canvas draws HudDraw's faces: ui.gd's kinds from the fonts it was given, and hud_draw.gd's "light" (the
-        /// number face's light cut, HudFonts) measured, centred and drawn from its own file.
+        /// The canvas draws HudDraw's faces from the fonts it was given: a number is measured, centred and drawn from the numbers' own
+        /// file, and so is hud_draw.gd's "light".
         [Test]
-        public void LightTextIsMeasuredAndDrawnInTheLightFace()
+        public void ANumberIsMeasuredAndDrawnInItsOwnFace()
         {
-            var light = new HudFonts(fonts).FontAsset(HudFonts.LIGHT);
-            Assert.That(light.name, Is.EqualTo(HudFonts.LIGHT_FILE));
-            var c = Make(ci => ci.DrawString(HudFonts.LIGHT, new Vector2(0f, 40f), "12:34", HAlign.Left, -1f, 30, Color.white), 2f);
-            var sink = Paint(c);
-            Assert.That(sink.Texts.Count, Is.EqualTo(1));
-            Assert.That(sink.Texts[0].font, Is.SameAs(light));
-            // measured as Godot measures: the drawn sizes up to whole pixels
-            Assert.That(c.StringWidth(HudFonts.LIGHT, "12:34", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Width(light, "12:34", 30))));
-            Assert.That(c.FontAscent(HudFonts.LIGHT, 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Ascent(light, 30))));
-            Assert.That(c.FontDescent(HudFonts.LIGHT, 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Descent(light, 30))));
-            Assert.That(c.FontAscent(HudFonts.LIGHT, 30), Is.GreaterThan(0f));
-            Assert.That(c.FontDescent(HudFonts.LIGHT, 30), Is.GreaterThan(0f));
             var number = fonts.FontAsset("number");
+            Assert.That(number.name, Is.EqualTo("number"));
+            foreach (string kind in new[] { "number", HudFonts.LIGHT })
+            {
+                var drawn = Make(ci => ci.DrawString(kind, new Vector2(0f, 40f), "12:34", HAlign.Left, -1f, 30, Color.white), 2f);
+                var sink = Paint(drawn);
+                Assert.That(sink.Texts.Count, Is.EqualTo(1), kind);
+                Assert.That(sink.Texts[0].font, Is.SameAs(number), kind);
+                Assert.That(drawn.Metrics.Font(kind), Is.SameAs(number), kind);
+            }
+            var c = Make(ci => { }, 2f);
+            // measured as Godot measures: the drawn sizes up to whole pixels
+            Assert.That(c.StringWidth("number", "12:34", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Width(number, "12:34", 30))));
             Assert.That(c.FontAscent("number", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Ascent(number, 30))));
             Assert.That(c.FontDescent("number", 30), Is.EqualTo(FontMetrics.Whole(c.Metrics.Descent(number, 30))));
-            Assert.That(c.Metrics.Font(HudFonts.LIGHT), Is.SameAs(light));
-            Assert.That(c.Metrics.Width(light, "12:34", 30), Is.Not.EqualTo(c.Metrics.Width(number, "12:34", 30)), "a face of its own");
+            Assert.That(c.FontAscent("number", 30), Is.GreaterThan(0f));
+            Assert.That(c.FontDescent("number", 30), Is.GreaterThan(0f));
+            Assert.That(c.Metrics.Width(number, "12:34", 30), Is.Not.EqualTo(c.Metrics.Width(fonts.FontAsset("bold"), "12:34", 30)), "a face of its own");
             Assert.That(FontMetrics.Whole(12.0004f), Is.EqualTo(12f), "a float's error over a whole number");
             Assert.That(FontMetrics.Whole(12.01f), Is.EqualTo(13f));
             Assert.That(FontMetrics.Whole(0f), Is.EqualTo(0f));
@@ -438,7 +439,7 @@ namespace WolfArena.UI.Tests
 
         /// The sizes HudDraw lays text out with (ITextMetrics: the fonts' own advances and ascent and descent lines,
         /// as TextCore lays text out, up to whole pixels) next to Godot's (FreeType's grid-fitted metrics, a shaped
-        /// line's size rounded up), for ui.gd's four font files and hud_draw.gd's light face (HudFonts) at Godot's 16
+        /// line's size rounded up), for ui.gd's four font files and hud_draw.gd's light face (GodotLetters) at Godot's 16
         /// sizes: ascents and descents Godot's to the pixel; widths whole pixels within 1 px of Godot's, but for the
         /// title face's kerned pairs (Godot's HarfBuzz applies its "kern" pairs, the sums leave them out): its
         /// "Eliminated" comes out up to 3 px wider, at 6 of the sizes.
@@ -447,7 +448,8 @@ namespace WolfArena.UI.Tests
         {
             var golden = (Dictionary<string, object>)CanvasGolden.Load("Hud", "hud_draw_helpers.json");
             var byKind = (Dictionary<string, object>)golden["font_metrics"];
-            var metrics = new FontMetrics(new HudFonts(fonts));
+            using var his = new GodotLetters();
+            var metrics = new FontMetrics(new HudFonts(his));
             int widths = 0, sizes = 0, overOne = 0;
             float worstWidth = 0f;
             string worstAt = "";

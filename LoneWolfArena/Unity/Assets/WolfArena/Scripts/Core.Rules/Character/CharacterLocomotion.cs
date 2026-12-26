@@ -108,7 +108,7 @@ namespace WolfArena.Core.Rules.Character
         // ---------------------------------------------------------------- state (character_model.gd's)
 
         GVec2 loco = GVec2.ZERO;
-        double speed;
+        double speed, aside;            // (aside: 0 as he runs ahead or back .. 1 as he runs to a side, or half way to it)
         double crouchAmt, proneAmt, handDown, air, gunAir, healAmt, fistsAmt;
         double fwdSign = 1.0;
         double airTime, landLeft, landPeak;
@@ -143,6 +143,8 @@ namespace WolfArena.Core.Rules.Character
             Velocity = v;
             double ease = 1.0 - Math.Exp(-10.0 * delta);
             speed = GMath.Lerp(speed, sp, ease);
+            if (sp > 0.15)                  // (stopping he keeps it: it goes with his run)
+                aside = GMath.Lerp(aside, Math.Min(Math.Abs(v.x) / sp * 1.42, 1.0), ease);
             TrackLanding(onFloor, delta, now);
             StanceClips(stance, onFloor, now);
             crouchAmt = GMath.MoveToward(crouchAmt, stance == Stance.Crouch ? 1.0 : 0.0, delta / CharacterGait.CROUCH_TIME);
@@ -205,7 +207,8 @@ namespace WolfArena.Core.Rules.Character
             t.SprintScale = GMath.Clampf(speed / CharacterGait.SPRINT_AUTHORED, 0.5, 1.6);
             if (Weight.StepsOff)
                 t.LegsFrom(CharacterGait.STEP_OFF);
-            t.KeepStep();
+            if (!Weight.Off)            // (the clips alone, as the Godot game drew them, keep their own step)
+                t.KeepStep();
             // (a gun in the hands: the arms and the fingers of the aim clip under every gait, for the hold to bend from; lying,
             // the clips' own)
             t.CarryBlend = HasWeapon ? 1.0 - proneAmt : 0.0;
@@ -227,7 +230,7 @@ namespace WolfArena.Core.Rules.Character
         /// Where the lowered gun is on the body (GunHold.Low) at this gait and in this stance.
         public GunPlace LowGun(bool stock) => GunHold.Low(stock,
             (float)CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), (float)sprintAmt, (float)crouchAmt, (float)gunAir,
-            (float)(StridePhase * 2.0 - 1.0));
+            (float)(StridePhase * 2.0 - 1.0), (float)aside);
 
         /// How much he just stands there (1 .. 0 as he runs, sprints, is crouched or in the air), by the lowered gun's own shares.
         public double Quiet => (1.0 - GMath.Clampf(CharacterGait.GaitWeight(speed, Stance.Stand, RunAuthored), 0.0, 1.0)) * (1.0 - sprintAmt)

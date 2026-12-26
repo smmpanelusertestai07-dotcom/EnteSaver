@@ -12,16 +12,16 @@ namespace WolfArena.UI.Hud
 {
     public sealed class BayMapPage : IMapPlaces
     {
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 240), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Dark = new Color32(0x0E, 0x23, 0x29, 255);
-        static readonly Color Plate = new Color(0.055f, 0.137f, 0.161f, 0.74f);
+        static readonly Color Ink = UiColor.WithAlpha(UiKit.GLASS, 0.941f), Cream = UiKit.TEXT, Dark = UiKit.INK;
+        static readonly Color Plate = UiColor.WithAlpha(UiKit.GLASS, 0.74f);
         readonly HUD hud;
         readonly IBayScreen match;
         readonly Canvas2D page;
         readonly Vector2[] arrow = new Vector2[3], corner = new Vector2[4];
         const float ARROW = 25f, RIM = 5f;                      // from its middle to its point, and the dark edge round it
         const float PIN = 36f, TOUCH = 40f, CLOSE = 88f;
-        internal static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255);
-        static readonly Color Mud = new Color32(0x3C, 0x5A, 0x5E, 214);
+        internal static readonly Color Marigold = UiKit.TEXT;
+        static readonly Color Mud = UiColor.WithAlpha(UiKit.MAP_WATER, 0.839f);
 
         public bool Open => page.style.display == DisplayStyle.Flex;
 

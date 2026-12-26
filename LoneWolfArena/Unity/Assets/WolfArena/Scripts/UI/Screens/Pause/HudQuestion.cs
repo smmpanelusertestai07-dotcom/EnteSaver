@@ -91,12 +91,12 @@ namespace WolfArena.UI
             var t = UiKit.Label(title, 30, UiKit.TEXT, "heavy");
             t.name = "Title";
             column.AddChild(t);
-            var bar = new UiColorRect { Color = UiKit.ACCENT };
+            var bar = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.34f) };
             UiLayout.SetCustomMinimumSize(bar, new Vector2(42f, 4f));
             UiLayout.SetSizeFlagsHorizontal(bar, UiLayout.SIZE_SHRINK_BEGIN);
             UiLayout.SetMouseFilter(bar, UiLayout.MOUSE_FILTER_IGNORE);
             column.AddChild(bar);
-            var l = UiKit.Label(text, 19, new Color(0.9f, 0.9f, 0.9f), "semi");
+            var l = UiKit.Label(text, 19, UiKit.TEXT, "semi");
             l.name = "Question";
             l.style.whiteSpace = WhiteSpace.Normal;                  // autowrap_mode WORD_SMART
             UiLayout.SetCustomMinimumSize(l, new Vector2(380f, 0f)); // (the column's width: it fills it, as in Godot)
@@ -144,12 +144,12 @@ namespace WolfArena.UI
         /// given.</summary>
         public static void DrawDialogBand(ICanvas2D ci, Vector2 s, Color? line = null)
         {
-            Color l = line ?? UiKit.ACCENT;
+            Color l = line ?? UiColor.WithAlpha(UiKit.LINE, 0.34f);
             ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.PAGE_TOP, 0.95f));
-            ci.DrawRect(new Rect(0f, 0f, (float)(s.x * 0.45), s.y), new Color(1f, 1f, 1f, 0.022f));
+            ci.DrawRect(new Rect(0f, 0f, (float)(s.x * 0.45), s.y), UiColor.WithAlpha(UiKit.LINE, 0.022f));
             DrawHazard(ci, new Rect(0f, 0f, 150f, 7f), 7f);
-            ci.DrawRect(new Rect(0f, 7f, s.x, 1f), new Color(1f, 1f, 1f, 0.07f));
-            DrawHazard(ci, new Rect(0f, (float)(s.y - 9.0), s.x, 5f), 6f, new Color(1f, 1f, 1f, 0.05f), Color.clear);
+            ci.DrawRect(new Rect(0f, 7f, s.x, 1f), UiColor.WithAlpha(UiKit.LINE, 0.07f));
+            DrawHazard(ci, new Rect(0f, (float)(s.y - 9.0), s.x, 5f), 6f, UiColor.WithAlpha(UiKit.LINE, 0.05f), Color.clear);
             ci.DrawRect(new Rect(0f, (float)(s.y - 3.0), s.x, 3f), UiColor.WithAlpha(l, 0.8f));
         }
 

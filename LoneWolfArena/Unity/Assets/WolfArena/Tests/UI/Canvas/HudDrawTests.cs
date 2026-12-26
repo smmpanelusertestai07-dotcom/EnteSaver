@@ -440,36 +440,19 @@ namespace WolfArena.UI.Tests
             Assert.That(ci.Calls, Is.Empty, "measuring draws nothing");
         }
 
-        /// face(kind): ui.gd's font of the kind (a file, or a variation of one: the ui lane's VARIATIONS hold Godot's
-        /// numbers), "light" the number face's light cut, any other kind the bold file.
+        /// face(kind): each kind Godot has a face for is one here too, drawn from its file of ours as it is; any other kind is "bold".
         [Test]
-        public void TheFacesAreGodots()
+        public void EveryFaceOfGodotsIsOneHere()
         {
             var hud = new HudFonts(fonts);
             var faces = (Dictionary<string, object>)helpers["face"];
             Assert.That(faces.Count, Is.EqualTo(9));
-            foreach (var kv in faces)
+            foreach (string kind in faces.Keys)
             {
-                string face = HudDraw.Face(kv.Key);
-                var info = (Dictionary<string, object>)kv.Value;
-                string at = "face(\"" + kv.Key + "\") = \"" + face + "\"";
-                if (info.TryGetValue("file", out var file))
-                {
-                    Assert.That(hud.Font(face).name, Is.EqualTo(Path.GetFileNameWithoutExtension((string)file)), at + ": its file");
-                    Assert.That(UiFonts.VARIATIONS.ContainsKey(face), Is.False, at + ": the file as it is");
-                    Assert.That(hud.Style(face), Is.EqualTo(FontStyle.Normal), at + ": the file as it is");
-                }
-                else
-                {
-                    Assert.That(hud.Font(face).name, Is.EqualTo(Path.GetFileNameWithoutExtension((string)info["variation_of"])), at + ": its file");
-                    var v = UiFonts.VARIATIONS[face];
-                    var t = (List<object>)info["transform"];
-                    Assert.That(v.Embolden, Is.EqualTo((float)D(info["embolden"])), at + ": variation_embolden");
-                    Assert.That(v.Slant, Is.EqualTo((float)D(t[1])), at + ": the slant (variation_transform's x.y)");
-                    Assert.That(new[] { D(t[0]), D(t[2]), D(t[3]), D(t[4]), D(t[5]) }, Is.EqualTo(new[] { 1.0, 0.0, 1.0, 0.0, 0.0 }),
-                        at + ": a slant and nothing else");
-                    Assert.That(hud.Style(face), Is.EqualTo(UiFonts.StyleOf(face)), at);
-                }
+                string face = HudDraw.Face(kind), at = "face(\"" + kind + "\") = \"" + face + "\"";
+                Assert.That(face, Is.EqualTo(UiFonts.FONT_FILES.ContainsKey(kind) ? kind : "bold"), at);
+                Assert.That(hud.Font(face).name, Is.EqualTo(UiFonts.FileOf(kind)), at + ": its file");
+                Assert.That(hud.Style(face), Is.EqualTo(FontStyle.Normal), at + ": the file as it is");
             }
             Assert.That(HudDraw.Face("unknown_kind"), Is.EqualTo("bold"));
             Assert.That(HudDraw.Face(""), Is.EqualTo("bold"));
@@ -519,7 +502,6 @@ namespace WolfArena.UI.Tests
                         break;
                 }
             }
-            Assert.That(HudDraw.LIGHT_FONT, Does.EndWith("/" + HudFonts.LIGHT_FILE + ".ttf"), "HudFonts loads LIGHT_FONT's file");
         }
 
         // ----------------------------------------------------------------------------------------------- FIRE
@@ -758,25 +740,14 @@ namespace WolfArena.UI.Tests
 
         // ----------------------------------------------------------------------------------------------- fonts
 
-        /// HudFonts: the ui lane's fonts as they are, plus "light" (LIGHT_FONT's own file, made into a font asset once
-        /// and kept, as hud_draw.gd's static _light).
+        /// HudFonts: the ui lane's fonts as they are; "light", Godot's face for the clock, is the numbers' own file.
         [Test]
-        public void HudFontsAddTheLightFaceToTheUiFonts()
+        public void HudFontsAreTheUiFonts()
         {
-            // the file Godot's face("light") is (hud_draw_helpers.json: LIGHT_FONT, copied by core into Resources/Fonts)
-            var godotLight = (Dictionary<string, object>)((Dictionary<string, object>)helpers["face"])[HudFonts.LIGHT];
-            string file = Path.GetFileNameWithoutExtension((string)godotLight["file"]);
-            Assert.That(file, Is.EqualTo("number_light"));
             var hud = new HudFonts(fonts);
             Assert.That(hud.Inner, Is.SameAs(fonts));
-            Assert.That(hud.Font(HudFonts.LIGHT).name, Is.EqualTo(file), "Resources/Fonts/" + file);
-            var light = hud.FontAsset(HudFonts.LIGHT);
-            Assert.That(light, Is.Not.Null);
-            Assert.That(light.name, Is.EqualTo(file));
-            Assert.That(light, Is.Not.SameAs(fonts.FontAsset("number")), "its own file, not the number face");
-            Assert.That(new HudFonts(fonts).FontAsset(HudFonts.LIGHT), Is.SameAs(light), "made once");
-            Assert.That(hud.Style(HudFonts.LIGHT), Is.EqualTo(FontStyle.Normal), "drawn as it is");
-            foreach (var kind in new[] { "bold", "semi", "title", "number", "heavy", "italic", "number_italic", "unknown_kind" })
+            Assert.That(hud.FontAsset(HudFonts.LIGHT), Is.SameAs(fonts.FontAsset("number")), "no light cut of its own");
+            foreach (var kind in new[] { "bold", "semi", "title", "number", "heavy", "italic", "number_italic", "light", "unknown_kind" })
             {
                 Assert.That(hud.Font(kind), Is.SameAs(fonts.Font(kind)), kind);
                 Assert.That(hud.FontAsset(kind), Is.SameAs(fonts.FontAsset(kind)), kind);
@@ -786,8 +757,6 @@ namespace WolfArena.UI.Tests
             Assert.That(HudFonts.Of(hud), Is.SameAs(hud));
             Assert.That(HudFonts.Of(fonts), Is.InstanceOf<HudFonts>());
             Assert.That(((HudFonts)HudFonts.Of(fonts)).Inner, Is.SameAs(fonts));
-            Assert.That(HudFonts.IsLight("light"), Is.True);
-            Assert.That(HudFonts.IsLight("Light") || HudFonts.IsLight(null) || HudFonts.IsLight(""), Is.False);
             Assert.Throws<ArgumentNullException>(() => new HudFonts(null));
         }
 
@@ -850,7 +819,7 @@ namespace WolfArena.UI.Tests
             c.Rebuild();
             int commands = c.Geometry.Commands.Count, texts = c.Geometry.Texts.Count;
             Assert.That(c.Errors, Is.EqualTo(0));
-            Assert.That(texts, Is.EqualTo(3 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
+            Assert.That(texts, Is.EqualTo(2 * 2 + 1 + 2 + 2 + 2 + 3 * 2), "every text drawn, its outline first");
             QuietFrame.AllocatesNothing(c.Rebuild, "a frame of the HUD");
             Assert.That(c.Geometry.Commands.Count, Is.EqualTo(commands));
             Assert.That(c.Geometry.Texts.Count, Is.EqualTo(texts));

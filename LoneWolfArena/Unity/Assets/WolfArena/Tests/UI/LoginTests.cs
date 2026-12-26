@@ -338,11 +338,12 @@ namespace WolfArena.UI.Tests
         [TestCase("1280x720, restore on", true)]
         public void TheGuestLoginIsLoginGds(string key, bool restoreOn)
         {
+            using var his = GodotLetters.InPlace();        // (the guest's glyph stands where his caption's width puts it)
             restore.On = restoreOn;
             var view = Make(CanvasOf(key));
             var godot = Golden.Obj(Golden.Obj(L()["guest"])[key]);
             godot = WithOwnWords(godot, "GuestNote", restoreOn ? "GUEST_NOTE_BACK" : "GUEST_NOTE", restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE, key);
-            AssertScreen(view, WithTheLogoOfTheBootPage(WithThePortsConsent(WithThePortsVersion(WithThePortsGuestGlyph(godot, key), key), key), CanvasOf(key)), key);
+            AssertScreen(view, WithOurFade(WithTheLogoOfTheBootPage(WithThePortsConsent(WithThePortsVersion(WithThePortsGuestGlyph(godot, key), key), key), CanvasOf(key))), key);
             Assert.That(view.Q<Label>("GuestNote").text, Is.EqualTo(restoreOn ? Login.GUEST_NOTE_BACK : Login.GUEST_NOTE));
             var music = Golden.List(Golden.Obj(L()["music"])[key]);
             Assert.That(audio.Music, Is.EqualTo(new List<(string, double)> { ((string)music[0], Golden.Num(music[1])) }),
@@ -362,6 +363,17 @@ namespace WolfArena.UI.Tests
             at["anchor_left"] = at["anchor_right"] = 0.5;
             (at["offset_left"], at["offset_top"]) = (left, top);
             (at["offset_right"], at["offset_bottom"]) = (left + ours.width.value.value, top + ours.height.value.value);
+            return copy;
+        }
+
+        /// <summary>The golden screen with the fade it comes out of in the pages' ink, not in Godot's near-black: one ground from the icon to the
+        /// first page (Tools/ported_from/ui3.txt, START).</summary>
+        static Dictionary<string, object> WithOurFade(Dictionary<string, object> screen)
+        {
+            var copy = (Dictionary<string, object>)Copy(screen);
+            var colour = Golden.List(Golden.Obj(Find(copy, "Fade")["props"])["color"]);
+            Color ink = Palette.ClearColor;
+            (colour[0], colour[1], colour[2]) = ((double)ink.r, (double)ink.g, (double)ink.b);
             return copy;
         }
 

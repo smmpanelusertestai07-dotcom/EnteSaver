@@ -16,10 +16,10 @@ namespace WolfArena.App
         public static readonly Vector3 PLACE_AT = new Vector3(1.9f, 0f, -3.6f);
 
         /// <summary>A place's ring and the faint light on its plate, half as strong as a friend's ring (RING_ALPHA).</summary>
-        public static readonly Color PLACE_COLOR = new Color(0.86f, 0.93f, 0.9f, RING_ALPHA * 0.5f);
+        public static readonly Color PLACE_COLOR = UiColor.WithAlpha(UiKit.TEXT, RING_ALPHA * 0.5f);
 
         /// <summary>The plus: its colour, its middle's height, its size and how thick its bars are (m).</summary>
-        public static readonly Color PLUS_COLOR = UiColor.WithAlpha(UiKit.AMBER, 0.85f);
+        public static readonly Color PLUS_COLOR = UiColor.WithAlpha(UiKit.TEXT_DIM, 0.85f);
         public const float PLUS_Y = 0.42f, PLUS_SIZE = 0.2f, PLUS_BAR = 0.05f;
 
         // the ring on the plate and the light inside it, from its middle out (as RING_OFFSETS)

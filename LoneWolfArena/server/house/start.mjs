@@ -1,6 +1,6 @@
 // THE START TEXT AND THE ORDERS (HOUSE.txt): what goes to a machine, written and looked at here before it goes.
 //
-//   textOf({ name, host, api, repo, commit, cores, free, operator, orders, reserve, mail })    start.sh, filled in
+//   textOf({ name, host, api, repo, commit, cores, free, hours, operator, orders, reserve, mail })    start.sh, filled in
 //   operatorOf(text)                                                                            the public key file
 //   orderOf({ machine, what, when, from, until, number }, key)                                  one signed order
 //
@@ -25,6 +25,7 @@ export const FORMS = {
   COMMIT: /^[0-9a-f]{40}$/,
   CORES: /^(?:[1-9]\d?)?$/,
   FREE_GB: /^\d{1,6}$/,
+  HOURS: /^(?:[1-9]|[1-6]\d|7[0-2])?$/,
   SEAL: KEY,
   SIGN: KEY,
   ORDERS: HTTPS,
@@ -34,6 +35,7 @@ export const FORMS = {
 const SAID = {
   NAME: '--name: small letters, digits and -, 2 to 30 of them', HOST: '--host: a name such as match.example.in', API: '--api: https://<the name of the live wa-api>, nothing after it',
   COMMIT: '--commit: all 40 characters', CORES: '--cores: a number (without it the machine uses all it has)', FREE_GB: '--free-gb: how many GB may leave the machine in a month before that costs money (0: it does not matter)',
+  HOURS: '--hours: after how many hours the machine switches itself off, 72 at most (without it: never)',
   SEAL: 'the operator\'s file has no line "seal <key>"', SIGN: 'the operator\'s file has no line "sign <key>"', CERTS: '--mail: an e-mail address',
 };
 
@@ -51,10 +53,10 @@ export function ordersOf(repo, name) {
   return { ORDERS: `https://raw.githubusercontent.com/${m[1]}/${m[2]}/main/${file}`, RESERVE: `https://api.github.com/repos/${m[1]}/${m[2]}/contents/${file}?ref=main` };
 }
 
-export function textOf({ name, host, api, repo, commit, cores = '', free = 0, operator, orders, reserve, mail }) {
+export function textOf({ name, host, api, repo, commit, cores = '', free = 0, hours = '', operator, orders, reserve, mail }) {
   const own = ordersOf(repo ?? '', name);
   const vars = {
-    NAME: name, HOST: host, API: api, REPO: repo, COMMIT: commit, CORES: String(cores), FREE_GB: String(free), ...operatorOf(operator),
+    NAME: name, HOST: host, API: api, REPO: repo, COMMIT: commit, CORES: String(cores), FREE_GB: String(free), HOURS: String(hours), ...operatorOf(operator),
     ORDERS: orders ?? own.ORDERS, RESERVE: reserve ?? own.RESERVE, CERTS: mail === 'local_certs' ? mail : mail ? `email ${mail}` : '',
   };
   for (const [k, form] of Object.entries(FORMS)) if (typeof vars[k] !== 'string' || !form.test(vars[k])) throw new Error(SAID[k] ?? `${k} has not the form it should have`);

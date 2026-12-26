@@ -151,6 +151,8 @@ namespace WolfArena.UI.Hud
             GDict gear = W("settings");
             if (pos.DistanceTo(HudLayout.Center(gear, vs)) <= HudLayout.TouchRadius(gear, vs) * 1.15)
                 return "settings";
+            if (GunPage)
+                return "";                    // (nothing of them is drawn)
             string best = NearestButton(pos, vs, out _);
             if (best.Length != 0 || Lies)
                 return best;                  // (knocked down he has no gun's panel: a finger there turns the view)

@@ -602,7 +602,7 @@ namespace WolfArena.App
                 signText.font = Resources.Load<Font>("Fonts/number");
                 signText.fontSize = 30;
                 signText.alignment = TextAnchor.MiddleCenter;
-                signText.color = Palette.Accent;
+                signText.color = UiKit.TEXT;
                 signText.raycastTarget = false;
             }
             sign.enabled = true;

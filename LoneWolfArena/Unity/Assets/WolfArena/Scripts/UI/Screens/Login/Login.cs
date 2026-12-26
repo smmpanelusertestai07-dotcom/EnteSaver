@@ -45,7 +45,7 @@ namespace WolfArena.UI
         public const string NAME_HINT = "Up to 14 letters or digits (spaces and . _ - too). Everybody sees it: not your real name.";
         /// What a reinstall brought back (WELCOME BACK, here and as the lobby's toast) and what it did not. Godot's: "YOUR PROGRESS
         /// WAS RESTORED".
-        public const string BACK_LINE = "NAME, LOOK AND LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE";
+        public const string BACK_LINE = "NAME, LOOK, LEVEL ARE BACK. COINS: TYPE YOUR RECOVERY CODE";
         public const string NAME_EMPTY = "TYPE A NAME OR TAP RANDOM";
         // An outfit portrait's head and shoulders (bundle_<id>.png is 300 x 400; from its top-left corner, as
         // Godot's Rect2): a profile picture that has no drawn art of its own.
@@ -57,7 +57,7 @@ namespace WolfArena.UI
         public static readonly Vector2 BANNER_TILE = new Vector2(186f, 62f);   // a name card (3 a row)
 
         /// <summary>_ready's cut in: the near-black Fade over the screen, its color:a tweened from 1 to 0 over 0.35 s.</summary>
-        public static readonly Color FADE_COLOR = Palette.ClearColor;
+        public static readonly Color FADE_COLOR = UiKit.INK;
         public const float FADE_S = 0.35f;
 
         /// <summary>_build_guest: the guest step comes in after 0.12 s, its modulate:a from 0 to 1 over 0.3 s.</summary>
@@ -220,7 +220,7 @@ namespace WolfArena.UI
 
         void BuildBackdrop()
         {
-            var bg = new UiColorRect { Color = new Color(0.06f, 0.05f, 0.08f) };
+            var bg = new UiColorRect { Color = UiKit.INK };
             bg.pickingMode = PickingMode.Ignore;
             UiKit.FullRect(bg);
             Add(bg);
@@ -234,8 +234,8 @@ namespace WolfArena.UI
             }
             var shade = UiKit.GradientRect(new[]
             {
-                (0f, new Color(0f, 0f, 0f, 0.55f)), (0.26f, new Color(0f, 0f, 0f, 0f)), (0.5f, new Color(0f, 0f, 0f, 0f)),
-                (0.76f, new Color(0f, 0f, 0f, 0.62f)), (1f, new Color(0f, 0f, 0f, 0.92f)),
+                (0f, UiColor.WithAlpha(UiKit.GLASS, 0.62f)), (0.26f, new Color(0f, 0f, 0f, 0f)), (0.5f, new Color(0f, 0f, 0f, 0f)),
+                (0.76f, UiColor.WithAlpha(UiKit.GLASS, 0.62f)), (1f, UiColor.WithAlpha(UiKit.GLASS, 0.92f)),
             });
             UiKit.FullRect(shade);
             Add(shade);
@@ -266,7 +266,7 @@ namespace WolfArena.UI
             col.AddChild(UiKit.Spacer(4f));
             bool restore = Services.TryGet<IRestoreLink>(out var link) && link.Enabled();
             var note = UiKit.Shadowed(UiKit.Label(restore ? GUEST_NOTE_BACK : GUEST_NOTE, 18, new Color(1f, 1f, 1f, 0.88f), "semi"),
-                new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+                new Vector2(0f, 2f), UiColor.WithAlpha(UiKit.GLASS, 0.76f));
             note.name = "GuestNote";
             note.style.whiteSpace = WhiteSpace.Normal;              // autowrap_mode WORD_SMART
             note.style.unityTextAlign = TextAnchor.UpperCenter;     // horizontal_alignment CENTER
@@ -287,7 +287,7 @@ namespace WolfArena.UI
             ver.name = "Version";
             var plate = new StyleBoxFlat
             {
-                BgColor = new Color(0.05f, 0.07f, 0.12f, 0.72f),
+                BgColor = UiColor.WithAlpha(UiKit.GLASS, 0.84f),
                 ContentMarginLeft = 8f, ContentMarginRight = 8f, ContentMarginTop = 2f, ContentMarginBottom = 2f,
             };
             UiKit.SetLabelStyle(ver, plate);
@@ -312,7 +312,7 @@ namespace WolfArena.UI
             b.name = "GuestButton";
             UiLayout.SetSizeFlagsHorizontal(b, UiLayout.SIZE_SHRINK_CENTER);
             b.Pressed += OpenProfile;
-            var glyph = UiKit.Icon("v_guest", 46f, UiKit.INK);
+            var glyph = UiKit.Icon("v_guest", 46f, UiKit.ON_ACCENT);
             var cap = (Label)UiKit.Child(b, "Caption");
             float x0 = GuestGlyphX(UiKit.StringWidth("heavy", text, sizePx));
             UiKit.Anchor(glyph, 0f, 0f, 0f, 0f, x0, 19f, x0 + 46f, 19f + 46f);   // position (x0, 19), size 46
@@ -333,7 +333,7 @@ namespace WolfArena.UI
         /// <summary>_plain: the consent line's own words: 18 px semi, light, a dark shadow, a touch target tall.</summary>
         static Label Plain(string text)
         {
-            var l = UiKit.Shadowed(UiKit.Label(text, 18, new Color(1f, 1f, 1f, 0.8f), "semi"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
+            var l = UiKit.Shadowed(UiKit.Label(text, 18, UiKit.TEXT_DIM, "semi"), new Vector2(0f, 2f), new Color(0f, 0f, 0f, 0.7f));
             l.style.unityTextAlign = TextAnchor.MiddleLeft;    // vertical_alignment CENTER
             l.style.whiteSpace = WhiteSpace.Pre;               // one line, its last space kept before the link (NoWrap drops it)
             UiLayout.SetCustomMinimumSize(l, new Vector2(0f, UiKit.TOUCH_MIN));
@@ -353,10 +353,10 @@ namespace WolfArena.UI
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(18);
             foreach (var st in new[] { "font_color", "font_hover_color", "font_focus_color" })
-                b.AddThemeColorOverride(st, UiKit.ACCENT);
+                b.AddThemeColorOverride(st, UiKit.TEXT);
             foreach (var st in new[] { "font_pressed_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(st, new Color(1f, 0.9f, 0.6f));
-            b.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));
+                b.AddThemeColorOverride(st, UiKit.TEXT);
+            b.AddThemeColorOverride("font_outline_color", UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             b.AddThemeConstantOverride("outline_size", 3);
             foreach (var st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 b.AddThemeStyleboxOverride(st, new StyleBoxEmpty());
@@ -383,7 +383,7 @@ namespace WolfArena.UI
         {
             float y = (size.y + height) * 0.5f - descent + 3f;
             float x = (size.x - w) * 0.5f;
-            ci.DrawLine(new Vector2(x, y), new Vector2(x + w, y), UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 1.5f);
+            ci.DrawLine(new Vector2(x, y), new Vector2(x + w, y), UiColor.WithAlpha(UiKit.TEXT, 0.85f), 1.5f);
         }
 
         // ---------------------------------------------------------------- the popups
@@ -398,7 +398,7 @@ namespace WolfArena.UI
             UiKit.FullRect(modal);
             Add(modal);
             fade.BringToFront();     // move_child(_fade, -1)
-            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.74f) };
+            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.35f) };
             shade.pickingMode = PickingMode.Ignore;
             UiKit.FullRect(shade);
             modal.Add(shade);

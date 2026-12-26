@@ -38,7 +38,7 @@ namespace WolfArena.UI.Hud
             new Color(0.5f, 1.0f, 0.45f),
         };
         /// The first marker's kill: always this red.
-        public static readonly Color KILL_COLOR = new Color(1.0f, 0.13f, 0.1f);
+        public static readonly Color KILL_COLOR = UiKit.HIT;
         /// DAMAGE NUMBERS STYLE: FLOAT (the fixed look's) and STACK.
         public const int DMG_FLOAT = 0;
         public const int DMG_STACK = 1;
@@ -152,7 +152,7 @@ namespace WolfArena.UI.Hud
                 for (int i = 0; i < 4; i++)
                 {
                     Vector2 d = Diagonal(i);
-                    ci.DrawLine(c + d * (g.x + 1.5f), c + d * (g.y - 1.5f), new Color(1.0f, 0.75f, 0.6f, (float)(0.8 * a)),
+                    ci.DrawLine(c + d * (g.x + 1.5f), c + d * (g.y - 1.5f), UiColor.WithAlpha(UiKit.TEXT, (float)(0.8 * a)),
                         Mathf.Max(1f, g.z * 0.3f), true);
                 }
             }
@@ -190,7 +190,7 @@ namespace WolfArena.UI.Hud
             double w = ci.StringWidth("number", txt, fs);
             ci.DrawSetTransformMatrix(new Transform2D(0f, new Vector2((float)pop, (float)pop), -0.22f, sp));
             var at = new Vector2((float)(-w * 0.5), (float)(((double)ci.FontAscent("number", fs) - ci.FontDescent("number", fs)) * 0.5));
-            ci.DrawStringOutline("number", at, txt, HAlign.Left, -1f, fs, Math.Max(3, fs / 7), new Color(0.05f, 0.02f, 0.0f, (float)(0.85 * a)));
+            ci.DrawStringOutline("number", at, txt, HAlign.Left, -1f, fs, Math.Max(3, fs / 7), new Color(0f, 0f, 0f, (float)(0.85 * a)));
             ci.DrawString("number", at, txt, HAlign.Left, -1f, fs, A(NumberColor(head), a));
             ci.DrawSetTransformMatrix(Transform2D.Identity);
         }
@@ -232,12 +232,12 @@ namespace WolfArena.UI.Hud
             double r = 0.19 * u;
             double span = 0.3 + 0.16 * GMath.Clampf(strength, 0.0, 1.0);
             double w = 0.02 * u;
-            ci.DrawArc(c, (float)r, (float)(ang - span * 1.1), (float)(ang + span * 1.1), 24, new Color(0.35f, 0f, 0f, (float)(0.3 * a)),
+            ci.DrawArc(c, (float)r, (float)(ang - span * 1.1), (float)(ang + span * 1.1), 24, new Color(0f, 0f, 0f, (float)(0.3 * a)),
                 (float)(w + 0.014 * u), true);
-            ci.DrawArc(c, (float)r, (float)(ang - span), (float)(ang + span), 24, new Color(0.95f, 0.08f, 0.05f, (float)(0.45 * a)), (float)w, true);
-            ci.DrawArc(c, (float)r, (float)(ang - span * 0.7), (float)(ang + span * 0.7), 20, new Color(1.0f, 0.14f, 0.08f, (float)(0.75 * a)),
+            ci.DrawArc(c, (float)r, (float)(ang - span), (float)(ang + span), 24, UiColor.WithAlpha(UiKit.HIT, (float)(0.45 * a)), (float)w, true);
+            ci.DrawArc(c, (float)r, (float)(ang - span * 0.7), (float)(ang + span * 0.7), 20, UiColor.WithAlpha(UiKit.HIT, (float)(0.75 * a)),
                 (float)w, true);
-            ci.DrawArc(c, (float)r, (float)(ang - span * 0.4), (float)(ang + span * 0.4), 14, new Color(1.0f, 0.3f, 0.2f, (float)(0.95 * a)),
+            ci.DrawArc(c, (float)r, (float)(ang - span * 0.4), (float)(ang + span * 0.4), 14, UiColor.WithAlpha(UiKit.HIT, (float)(0.95 * a)),
                 (float)w, true);
             GVec2 dg = GVec2.FromAngle((float)ang);
             var d = new Vector2(dg.x, dg.y);
@@ -247,12 +247,12 @@ namespace WolfArena.UI.Hud
             Tri[0] = tip;
             Tri[1] = bas + s * (float)(0.016 * u);
             Tri[2] = bas - s * (float)(0.016 * u);
-            ci.DrawColoredPolygon(Tri, new Color(1.0f, 0.2f, 0.12f, (float)(0.95 * a)));
+            ci.DrawColoredPolygon(Tri, UiColor.WithAlpha(UiKit.HIT, (float)(0.95 * a)));
             TriClosed[0] = Tri[0];
             TriClosed[1] = Tri[1];
             TriClosed[2] = Tri[2];
             TriClosed[3] = tip;
-            ci.DrawPolyline(TriClosed, new Color(0.2f, 0f, 0f, (float)(0.6 * a)), 1.5f, true);
+            ci.DrawPolyline(TriClosed, new Color(0f, 0f, 0f, (float)(0.6 * a)), 1.5f, true);
         }
 
         // the pointer's points, reused (the HUD draws on the main thread)

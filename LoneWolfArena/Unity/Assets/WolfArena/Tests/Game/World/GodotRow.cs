@@ -11,13 +11,13 @@ namespace WolfArena.Game.Tests.World
     {
         public static readonly MapStyle Row = new MapStyle
         {
-            BoxRiver = Hex("67b2e6"),
-            BoxRiver2 = Hex("7dc3ec"),
-            BoxBottle = Hex("2c5aa6"),
+            BoxBlue = Hex("67b2e6"),
+            BoxSky = Hex("7dc3ec"),
+            BoxOrange = Hex("2c5aa6"),
             BoxBrick = Hex("a63f2c"),
-            BoxClay = Hex("e27a24"),
-            BoxClay2 = Hex("e8892e"),
-            BoxCream = Hex("e4d5aa"),
+            BoxOpen = Hex("e27a24"),
+            BoxOpen2 = Hex("e8892e"),
+            BoxWhite = Hex("e4d5aa"),
             Barrels = new[] { Hex("2f63b0"), Hex("c0362c"), Hex("e6b422"), Hex("2f63b0"), Hex("3d8a52") },
             Floor = new Color(0.74f, 0.74f, 0.75f),
             WallLower = Hex("eb9a32"),

@@ -144,7 +144,7 @@ namespace WolfArena.App.Tests
             Assert.That(root.Find("Floor").GetComponent<Renderer>().sharedMaterial.GetFloat("_ReceiveShadows"), Is.EqualTo(0f),
                 "and not on the floor");
             foreach (string flat in new[] { "Floor", "HexPodium/Podium", "HexPodium/PodiumPool", "Backdrop/Skyline", "Motes",
-                "Backdrop/StackShadows", "Backdrop/Lamp/LampGlow", "Backdrop/Lamp/LampStreak" })
+                "Backdrop/StackShadows" })
                 Assert.That(root.Find(flat).GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), flat);
         }
 
@@ -216,9 +216,6 @@ namespace WolfArena.App.Tests
             Transform platform = stage.LineUp.transform.Find("Platform_1");
             Assert.That(NoFog(platform.Find("Ring").GetComponent<MeshRenderer>()), Is.EqualTo(1f), "a line-up ring: additive");
             Assert.That(NoFog(platform.Find("Disc").GetComponent<MeshRenderer>()), Is.EqualTo(0f), "a line-up disc is fogged");
-            Transform lamp = stage.Backdrop.transform.Find("Lamp");
-            Assert.That(NoFog(lamp.Find("LampGlow").GetComponent<MeshRenderer>()), Is.EqualTo(1f), "the lamp's glow: additive");
-            Assert.That(NoFog(lamp.Find("LampStreak").GetComponent<MeshRenderer>()), Is.EqualTo(1f), "its light on the ground: additive");
             Assert.That(NoFog(stage.Backdrop.transform.Find("StackShadows").GetComponent<MeshRenderer>()), Is.EqualTo(0f), "the shadows are fogged");
         }
 
@@ -237,34 +234,38 @@ namespace WolfArena.App.Tests
             return (h * 360f, s, v);
         }
 
-        /// A yard on a clear evening of the monsoon: a deep blue sky over one warm band, cool shade, the air blue and light, the sun and
-        /// its rim warm; the ground wet with the sky's blue in it, the stacks in strong paint, each its own, so that the first picture
-        /// of the game has colour. Nothing on the stage is in the menus' teal: that is PLAY's.
+        /// A yard on a sunny day: a strong blue sky that grows light over the horizon, a warm white sun, a cool light shade, light blue
+        /// air; the ground clean light concrete, grey and no colour; the stacks in clear paint, each its own, so that the first picture
+        /// of the game has colour. Nothing on the stage is in the menus' teal, and nothing large is green: that is PLAY's and the trees'.
         [Test]
-        public void TheYardIsAMonsoonsYard()
+        public void TheYardIsASunnyDays()
         {
             Color top = LobbyStage.SKY_TOP, band = LobbyStage.SKY_HORIZON, shade = LobbyStage.AMBIENT, sun = LobbyStage.SUN_COLOR;
-            Assert.That(Hsv(top).hue, Is.InRange(195f, 215f), "a deep blue sky, no evening purple");
-            Assert.That(Hsv(top).strong, Is.InRange(0.35f, 0.55f), "... blue, not grey");
+            Assert.That(Hsv(top).hue, Is.InRange(200f, 218f), "a blue sky, neither teal nor violet");
+            Assert.That(Hsv(top).strong, Is.InRange(0.65f, 0.85f), "... a clear day's blue, not a grey one");
             Assert.That(PaletteContrast(UiKit.TEXT, top), Is.GreaterThan(4.5f), "... dark enough for the words along the screen's upper edge");
-            Assert.That(Hsv(band).hue, Is.InRange(20f, 40f), "a warm band over the horizon");
-            Assert.That(band.grayscale, Is.GreaterThan(top.grayscale * 1.5f), "... the brightest part of the sky");
+            Assert.That(Hsv(band).hue, Is.InRange(190f, 215f), "the same blue, all light, over the horizon");
+            Assert.That(Hsv(band).strong, Is.LessThan(0.2f), "... nearly white");
+            Assert.That(band.grayscale, Is.GreaterThan(top.grayscale * 2f), "... the brightest part of the sky");
             Assert.That(shade.b > shade.r && shade.g > shade.r, Is.True, "the shade is cool");
+            Assert.That(Hsv(shade).bright, Is.GreaterThan(0.9f), "... and light");
             Assert.That(sun.r > sun.g && sun.g > sun.b, Is.True, "the sun is warm");
-            Assert.That(Hsv(new Color(LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B)).hue, Is.InRange(160f, 210f), "the haze is cool");
-            Assert.That(Hsv(band).strong, Is.GreaterThan(0.5f), "... an evening's, not a pale one");
+            Assert.That(Hsv(sun).strong, Is.LessThan(0.2f), "... and white, no evening's");
+            Color haze = new Color(LobbyLookRules.FOG_R, LobbyLookRules.FOG_G, LobbyLookRules.FOG_B);
+            Assert.That(Hsv(haze).hue, Is.InRange(195f, 215f), "the air is blue");
+            Assert.That(haze.grayscale, Is.GreaterThan(0.78f), "... and light");
             var seen = new System.Collections.Generic.HashSet<Color>();
             int painted = 0;
             foreach (var s in LobbyStage.STACKS)
             {
-                Assert.That(Hsv(s.color).strong, Is.LessThan(0.72f), "a worn paint: " + s.color);
+                Assert.That(Hsv(s.color).strong, Is.LessThan(0.82f), "a paint in the sun, no signal: " + s.color);
                 Assert.That(seen.Add(s.color), Is.True, "each stack its own: " + s.color);
                 Assert.That(s.position.y, Is.EqualTo(0f), "on the ground, none on another: the sky is over the hero");
-                painted += Hsv(s.color).strong > 0.5f ? 1 : 0;
+                painted += Hsv(s.color).strong > 0.7f ? 1 : 0;
             }
-            Assert.That(painted, Is.GreaterThanOrEqualTo(3), "three of them have a colour in the rain");
-            Assert.That(Hsv(LobbyStage.FLOOR).hue, Is.InRange(190f, 215f), "the wet ground has the sky's blue in it");
-            Assert.That(Hsv(LobbyStage.FLOOR).strong, Is.LessThan(0.4f), "... and is no water");
+            Assert.That(painted, Is.GreaterThanOrEqualTo(3), "three of them in clear colours");
+            Assert.That(LobbyStage.FLOOR.grayscale, Is.GreaterThan(0.85f), "the ground is light concrete");
+            Assert.That(Hsv(LobbyStage.FLOOR).strong, Is.LessThan(0.06f), "... grey, no colour");
             Assert.That(LobbyStage.AMBIENT_ENERGY, Is.InRange(0.4f, 0.5f), "the shaded side of a stack still shows its paint");
             Assert.That(Hsv(LobbyStage.PODIUM_EDGE).strong, Is.LessThan(0.2f), "the podium's edge is quiet");
             Assert.That(Hsv(LobbyStage.PLUS_COLOR).strong, Is.LessThan(0.2f), "and so is the plus over an empty place");
@@ -303,15 +304,17 @@ namespace WolfArena.App.Tests
             Assert.That(at, Is.EqualTo(v.Length), "a shadow for every stack on the ground and no other");
         }
 
-        /// The hero's podium stands on the ground too: a thin quiet line round a dull plate a little lighter than the ground (dark
-        /// shoes and the shade under them are seen on it), and a soft shadow round its foot, which goes with it when a group's
+        /// The hero's podium stands on the ground too: a thin quiet line round a dull plate of blue steel, plainly darker than
+        /// the light ground (his feet have a place of their own in the bright yard) and never so dark that dark shoes and the shade under
+        /// them are lost on it, and a soft shadow round its foot, which goes with it when a group's
         /// platforms take its place.
         [Test]
         public void ThePodiumIsADullPlateWithAThinLineOnItsShadow()
         {
             Build(1);
             Transform hex = stage.Root.transform.Find("HexPodium");
-            Assert.That(LobbyStage.PLATE.grayscale, Is.InRange(LobbyStage.FLOOR.grayscale * 1.05f, LobbyStage.FLOOR.grayscale * 1.4f), "a little lighter than the ground");
+            Assert.That(LobbyStage.PLATE.grayscale, Is.InRange(LobbyStage.FLOOR.grayscale * 0.5f, LobbyStage.FLOOR.grayscale * 0.65f), "darker than the ground");
+            Assert.That(LobbyStage.PLATE.grayscale, Is.GreaterThan(0.45f), "... and lighter than dark shoes");
             Material steel = hex.Find("Podium").GetComponent<Renderer>().sharedMaterial;
             Assert.That(steel.GetFloat("_Roughness"), Is.GreaterThanOrEqualTo(0.5f), "dull: no white glare at his feet");
             Assert.That(steel.GetFloat("_Metallic"), Is.LessThan(0.5f), "... and not a mirror");
@@ -397,7 +400,7 @@ namespace WolfArena.App.Tests
             Build(level);
             var part = stage.Root.transform.Find("ShoeShades");
             Mesh mesh = part.GetComponent<MeshFilter>().sharedMesh;
-            void Step() => stage.StepYard(1f / 60f);
+            void Step() => stage.StepYard();
             (Vector3 at, float dark) Shade(int shoe) => (mesh.vertices[shoe * LobbyStage.SHOE_POINTS], mesh.colors[shoe * LobbyStage.SHOE_POINTS].a);
 
             Step();
@@ -458,21 +461,15 @@ namespace WolfArena.App.Tests
             Assert.That(Shade(2).at.y, Is.EqualTo(LineupRules.LINEUP_TOP + LobbyStage.SHOE_Y).Within(1e-3f), "on his own plate");
         }
 
-        /// The yard's one lamp hangs over the ground, and the wet ground gives it back in the line from its foot to the camera.
+        /// The yard's one lamp hangs over the ground on its arm; by day nothing of it lies on the ground (LobbyStageDayTests).
         [Test]
-        public void TheLampsLightRunsTowardTheCameraOnTheWetGround()
+        public void TheLampHangsOverTheGround()
         {
             Build(1);
-            Transform lamp = stage.Backdrop.transform.Find("Lamp"), streak = lamp.Find("LampStreak");
-            Vector3 head = lamp.Find("LampHead").position;
+            Transform lamp = stage.Backdrop.transform.Find("Lamp");
+            Vector3 head = lamp.Find("LampHead").position, post = lamp.Find("Post").position;
             Assert.That(head.y, Is.InRange(4f, 6f));
-            Assert.That(streak.position.y, Is.InRange(0.005f, 0.05f), "on the ground");
-            Vector3 eye = GodotSpace.ToUnity(new GVec3(0f, 0f, LobbyStage.CAM_DIST)), foot = new Vector3(head.x, 0f, head.z);
-            Vector3 way = eye - foot, along = streak.position - foot;
-            along.y = 0f;
-            Assert.That(Vector3.Angle(way, along), Is.LessThan(0.5f), "it starts under the lamp");
-            Assert.That(Vector3.Angle(way, streak.forward), Is.LessThan(0.5f), "and runs toward the camera");
-            Assert.That(along.magnitude + LobbyStage.LAMP_STREAK.y * 0.5f, Is.LessThan(way.magnitude - 2f), "it ends before the podium");
+            Assert.That(new Vector2(head.x - post.x, head.z - post.z).magnitude, Is.EqualTo(LobbyStage.LAMP_ARM).Within(1e-3f), "at the end of its arm");
         }
     }
 }

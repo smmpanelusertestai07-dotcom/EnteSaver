@@ -889,6 +889,8 @@ namespace WolfArena.UI.Hud
                 return;
             if (PingShown())
                 DrawPing(ci);
+            if (hud.GunPage)
+                return;                      // (the page would cut them, and they take no tap under it: Covered)
             ButtonCenters();
             for (int i = 0; i < centers.Count; i++)
                 if (centers[i].Id != "marker" || !CallsShow)
@@ -899,7 +901,7 @@ namespace WolfArena.UI.Hud
         void DrawMoving(ICanvas2D ci)
         {
             measure = ci;
-            if (preview || hud.Layout.IsEmpty())
+            if (preview || hud.Layout.IsEmpty() || hud.GunPage)
                 return;
             ButtonCenters();
             DrawSpeaking(ci);
@@ -911,7 +913,7 @@ namespace WolfArena.UI.Hud
         void DrawLines(ICanvas2D ci)
         {
             measure = ci;
-            if (preview || hud.Layout.IsEmpty())
+            if (preview || hud.Layout.IsEmpty() || hud.GunPage)
                 return;
             DrawFeed(ci);
             ButtonCenters();
@@ -921,7 +923,7 @@ namespace WolfArena.UI.Hud
                 var at = new Vector2(first.x - R, (centers.Count > 2 ? first.y + R * 2f + 60f : first.y + R + 30f) + speakingNames.Count * (SPEAK_ROW + 4f));
                 double fade = Math.Min(noteT * 2.0, 1.0), half = TextW(note, noteFont, "bold") * 0.5, high = noteFont * 1.4;
                 hud.WordPlate(ci, at.x + half, half + 4.0, at.y - high * 0.5, high, 8.0, HUD.PLATE * fade);
-                HudDraw.Text(ci, note, at, noteFont, A(UiKit.ACCENT_LINE, fade), 0, 3);
+                HudDraw.Text(ci, note, at, noteFont, A(UiKit.TEXT_DIM, fade), 0, 3);
             }
         }
 
@@ -1011,7 +1013,7 @@ namespace WolfArena.UI.Hud
             float r = Radius(id);
             float o = Opacity(id);
             HudDraw.SmallDisc(ci, c, r, o);
-            Color ink = on || hud.IsPressed(id) ? A(HudDraw.ON_INK, o) : new Color(1f, 1f, 1f, 0.95f * o);
+            Color ink = on || hud.IsPressed(id) ? A(UiKit.TEXT, o) : new Color(1f, 1f, 1f, 0.95f * o);
             switch (id)
             {
                 case "chat":
@@ -1040,7 +1042,7 @@ namespace WolfArena.UI.Hud
                     {
                         // [sp-voice, Unity only] this phone's voice goes out: the mic buzzes with sound rings
                         bool calm = CalmMotion.Calm;
-                        TalkLook.Rings(ci, c, r * 0.9f, mine, calm, UiKit.ACCENT, o);
+                        TalkLook.Rings(ci, c, r * 0.9f, mine, calm, UiKit.ONLINE, o);
                         TalkLook.BeginShake(ci, c, mine, calm);
                         DrawMic(ci, Vector2.zero, r * 0.95f, ink, MicMode() == HudNetRules.OFF, MicMode() == HudNetRules.GROUP);
                         ci.ResetTransform();
@@ -1075,7 +1077,7 @@ namespace WolfArena.UI.Hud
             if (open)
             {
                 float k = r * 0.36f;
-                Color onInk = A(HudDraw.ON_INK, o);
+                Color onInk = A(UiKit.TEXT, o);
                 ci.DrawLine(c + new Vector2(-k, -k), c + new Vector2(k, k), onInk, 3f, true);
                 ci.DrawLine(c + new Vector2(-k, k), c + new Vector2(k, -k), onInk, 3f, true);
             }
@@ -1105,7 +1107,7 @@ namespace WolfArena.UI.Hud
         }
 
         /// What is cut out of a filled sign.
-        internal static Color Hole(double alpha) => new Color(0.06f, 0.06f, 0.07f, (float)alpha);
+        internal static Color Hole(double alpha) => UiColor.WithAlpha(UiKit.INK, (float)alpha);
 
         /// A speech bubble in a disc of radius `k` (filled with three dots in `hole`, or an outline).
         void DrawBubble(ICanvas2D ci, Vector2 c, float k, Color ink, bool filled, Color hole = default)
@@ -1190,13 +1192,13 @@ namespace WolfArena.UI.Hud
                     tp.Shake(calm, out double bx, out double by);
                     buzz = new Vector2((float)bx, (float)by);
                     k = calm ? 1f : 0.6f + 0.4f * (float)tp.Strength;
-                    TalkLook.Rings(ci, new Vector2(low.x - R + 12.5f, y), 8f, tp, calm, UiKit.ACCENT);
+                    TalkLook.Rings(ci, new Vector2(low.x - R + 12.5f, y), 8f, tp, calm, UiKit.ONLINE);
                 }
                 for (int i = 0; i < 3; i++)
                 {
                     float h = calm ? 6f + 5f * (i % 2 + 1) : 6f + 4f * ((i + beat) % 3);
                     h = Mathf.Max(h * k, 4f);
-                    ci.DrawRect(new Rect(low.x - R + 6f + i * 5f + buzz.x, y - h * 0.5f + buzz.y, 3f, h), UiKit.ACCENT);
+                    ci.DrawRect(new Rect(low.x - R + 6f + i * 5f + buzz.x, y - h * 0.5f + buzz.y, 3f, h), UiKit.ONLINE);
                 }
                 HudDraw.Text(ci, who, new Vector2(low.x - R + 26f, y) + buzz, 14, UiKit.TEXT, 0, 2);
                 y += SPEAK_ROW + 4f;
@@ -1282,7 +1284,7 @@ namespace WolfArena.UI.Hud
                 var box = new Rect(left, y - 2f, w + 20f, h + 4f);
                 ci.DrawRect(box, A(HUD.PLATE_INK, HUD.PLATE * a));
                 float x = box.x + 10f;
-                var ink0 = new Color(0.05f, 0.05f, 0.06f, a);
+                var ink0 = UiColor.WithAlpha(UiKit.GLASS, 0.76f * a);
                 if (num > 0)
                 {
                     ci.DrawRect(new Rect(x, y + 1f, 22f, 20f), A(HudTeam.SlotColor(num), a));
@@ -1291,7 +1293,7 @@ namespace WolfArena.UI.Hud
                 else if (tag.Length != 0)
                 {
                     float tw = (float)TextW(tag, 11, "bold") + 10f;
-                    ci.DrawRect(new Rect(x, y + 3f, tw, 16f), A(UiKit.ORANGE, 0.85 * a));
+                    ci.DrawRect(new Rect(x, y + 3f, tw, 16f), A(UiKit.THEIRS, 0.85 * a));
                     HudDraw.Text(ci, tag, new Vector2(x + tw * 0.5f, y + 11f), 11, ink0, 1, 0, "bold");
                 }
                 Color ink = e.Mine ? HUD.BLUE_TEXT : num > 0 ? HudTeam.SlotWord(num) : HUD.ORANGE_TEXT;

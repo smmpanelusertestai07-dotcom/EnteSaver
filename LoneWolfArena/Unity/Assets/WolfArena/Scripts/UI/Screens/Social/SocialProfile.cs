@@ -326,7 +326,7 @@ namespace WolfArena.UI
         static UiPanel EmptyPlate(string nodeName, string title, string text)
         {
             var p = new UiPanel { name = nodeName };
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.04f), 10, 1, new Color(1f, 1f, 1f, 0.08f), 24f, BR);
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 10, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 24f, BR);
             st.ContentMarginTop = 26f;
             st.ContentMarginBottom = 26f;
             p.AddThemeStyleboxOverride("panel", st);
@@ -372,15 +372,17 @@ namespace WolfArena.UI
         {
             float wide = (words - BIG_GAP * (SocialTexts.CAREER_BIG.Count - 1)) / SocialTexts.CAREER_BIG.Count;
             var plate = new UiPanel { name = "Big_" + key };
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.07f), 8, 0, null, 4f, BR);
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.08f), 8, 0, null, 4f, BR);
             st.ContentMarginTop = 6f;
             st.ContentMarginBottom = 8f;
             st.BorderWidthBottom = 3;
-            st.BorderColor = UiKit.ACCENT;
+            st.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.34f);
             plate.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetSizeFlagsHorizontal(plate, UiLayout.SIZE_EXPAND_FILL);
-            UiLayout.SetCustomMinimumSize(plate, new Vector2(wide, 92f));
-            var v = SocialKit.VBox(-6);
+            // (a third of the list each, whatever its number says; the list is a little narrower than the words' room)
+            plate.style.flexBasis = 0f;
+            UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 92f));
+            var v = SocialKit.VBox(0);
             v.Alignment = UiBox.AlignmentMode.Center;
             plate.Add(v);
             var val = UiKit.Label(value, FitSize(value, "number", 44, 24, wide - 12f), value == "-" ? UiKit.TEXT_DIM : UiKit.TEXT, "number");
@@ -397,7 +399,7 @@ namespace WolfArena.UI
         static UiPanel StatRow(string key, string caption, string value, bool ground)
         {
             var row = new UiPanel { name = "Row_" + key };
-            var st = UiKit.Box(new Color(1f, 1f, 1f, ground ? 0.05f : 0f), 0, 0, Color.clear, 10f);
+            var st = UiKit.Box(UiColor.WithAlpha(UiKit.LINE, ground ? 0.04f : 0f), 0, 0, Color.clear, 10f);
             st.ContentMarginTop = 0f;
             st.ContentMarginBottom = 0f;
             row.AddThemeStyleboxOverride("panel", st);
@@ -440,12 +442,12 @@ namespace WolfArena.UI
         UiPanel ModePlate(string m, GDict n)
         {
             var plate = new UiPanel { name = "CareerMode_" + m };
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, MODE_LEFT, BR);
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 8, 0, null, MODE_LEFT, BR);
             st.ContentMarginTop = 4f;
             st.ContentMarginBottom = 4f;
             st.ContentMarginRight = MODE_RIGHT;
             st.BorderWidthLeft = 4;
-            st.BorderColor = UiKit.AMBER;
+            st.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.34f);
             plate.AddThemeStyleboxOverride("panel", st);
             UiLayout.SetCustomMinimumSize(plate, new Vector2(0f, 40f));
             var h = SocialKit.HBox(4);
@@ -454,7 +456,7 @@ namespace WolfArena.UI
             foreach (var c in COUNTS)
                 counts += c.Width + 4f;
             string called = Game.ModeName(m);
-            var title = UiKit.Ellipsis(UiKit.Label(called, FitSize(called, "heavy", 22, 17, words - counts - MODE_LEFT - MODE_RIGHT - 4f), UiKit.AMBER, "heavy"));
+            var title = UiKit.Ellipsis(UiKit.Label(called, FitSize(called, "heavy", 22, 17, words - counts - MODE_LEFT - MODE_RIGHT - 4f), UiKit.TEXT, "heavy"));
             UiLayout.SetSizeFlagsHorizontal(title, UiLayout.SIZE_EXPAND_FILL);
             title.style.unityTextAlign = TextAnchor.MiddleLeft;
             h.AddChild(title);
@@ -493,7 +495,7 @@ namespace WolfArena.UI
         VisualElement HistoryRow(GDict e, int i, long now)
         {
             UiBox hb = HistoryContent(e, now);
-            var st = UiKit.Chamfer(new Color(1f, 1f, 1f, 0.05f), 8, 0, null, 12f, BR);
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.LINE, 0.04f), 8, 0, null, 12f, BR);
             st.ContentMarginLeft = 0f;
             st.ContentMarginTop = 0f;
             st.ContentMarginBottom = 0f;
@@ -511,9 +513,9 @@ namespace WolfArena.UI
             var b = new UiButton { name = rowName, focusable = false };
             b.CustomMinimumSize = new Vector2(0f, 64f);
             var hover = (StyleBoxFlat)st.Duplicate();
-            hover.BgColor = new Color(1f, 1f, 1f, 0.1f);
+            hover.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.13f);
             var down = (StyleBoxFlat)st.Duplicate();
-            down.BgColor = UiColor.WithAlpha(UiKit.ACCENT, 0.25f);
+            down.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.16f);
             b.AddThemeStyleboxOverride("normal", st);
             b.AddThemeStyleboxOverride("hover", hover);
             b.AddThemeStyleboxOverride("pressed", down);
@@ -527,7 +529,7 @@ namespace WolfArena.UI
             {
                 Vector2 c = new Vector2(b.Size.x - 20f, b.Size.y * 0.5f);
                 canvas.DrawPolyline(new[] { c + new Vector2(-4f, -8f), c + new Vector2(4f, 0f), c + new Vector2(-4f, 8f) },
-                    b.IsHovered() || b.IsPressed() ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.55f), 2.5f, true);
+                    b.IsHovered() || b.IsPressed() ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.62f), 2.5f, true);
                 canvas.Paint(mgc);
             };
             long matchT = Math.Max(SocialTexts.Num(e.Get("t", 0L), 0), 0);       // (HistoryEntry keeps it a time)
@@ -701,16 +703,16 @@ namespace WolfArena.UI
             {
                 Vector2 sz = b.Size;
                 DrawCover(art, new Rect(Vector2.zero, sz));
-                canvas.DrawRect(new Rect(0f, sz.y - 25f, sz.x, 25f), new Color(0f, 0f, 0f, 0.62f));
+                canvas.DrawRect(new Rect(0f, sz.y - 25f, sz.x, 25f), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
                 if (GV.Str(Game.Profile.Get("banner", "")) == id)
                 {
                     canvas.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiKit.ACCENT, false, 3f);
                     UiKit.DrawTickCorner(canvas, sz, 30f);
                 }
                 else if (b.IsHovered() || b.IsPressed())
-                    canvas.DrawRect(new Rect(Vector2.one, sz - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.75f), false, 2f);
+                    canvas.DrawRect(new Rect(Vector2.one, sz - new Vector2(2f, 2f)), UiColor.WithAlpha(UiKit.LINE, 0.8f), false, 2f);
                 else
-                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
+                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - Vector2.one), UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1f);
                 canvas.Paint(mgc);
             };
             var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.BannerName(id), 17, UiKit.TEXT, "bold"));
@@ -740,7 +742,7 @@ namespace WolfArena.UI
             {
                 float w = b.Size.x;
                 var tile = new Rect(0f, 0f, w, w);
-                canvas.DrawRect(tile, new Color(0.075f, 0.075f, 0.085f, 0.95f));
+                canvas.DrawRect(tile, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
                 SocialKit.DrawAvatar(canvas, art, new Rect(4f, 4f, w - 8f, w - 8f));
                 if (GameState.ShownAvatar(GV.Str(Game.Profile.Get("avatar", ""))) == avatar)
                 {
@@ -748,9 +750,9 @@ namespace WolfArena.UI
                     UiKit.DrawTickCorner(canvas, tile.size, 26f);
                 }
                 else if (b.IsHovered() || b.IsPressed())
-                    canvas.DrawRect(new Rect(Vector2.one, tile.size - new Vector2(2f, 2f)), new Color(1f, 1f, 1f, 0.75f), false, 2f);
+                    canvas.DrawRect(new Rect(Vector2.one, tile.size - new Vector2(2f, 2f)), UiColor.WithAlpha(UiKit.LINE, 0.8f), false, 2f);
                 else
-                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), tile.size - Vector2.one), new Color(1f, 1f, 1f, 0.16f), false, 1f);
+                    canvas.DrawRect(new Rect(new Vector2(0.5f, 0.5f), tile.size - Vector2.one), UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1f);
                 canvas.Paint(mgc);
             };
             var title = UiKit.Ellipsis(UiKit.Label(SocialTexts.AvatarName(avatar), 17, UiKit.TEXT_DIM, "bold"));
@@ -904,7 +906,7 @@ namespace WolfArena.UI
             cardBox.AddChild(BannerHead(GV.Str(p.Get("name", "")), GV.Str(p.Get("avatar", "")), GV.Str(p.Get("banner", "")), Game.Level(),
                 cardW, (float)GMath.Roundf(cardW / 3f), true));
             var body = new UiPanel();
-            var st = UiKit.Chamfer(new Color(0.085f, 0.08f, 0.075f, 0.97f), 14, 1, new Color(1f, 1f, 1f, 0.08f), 16f, BR);
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 14, 1, UiColor.WithAlpha(UiKit.LINE, 0.09f), 16f, BR);
             st.ContentMarginTop = 10f;
             st.ContentMarginBottom = 14f;
             st.BorderWidthTop = 0;
@@ -999,7 +1001,7 @@ namespace WolfArena.UI
                     canvas.DrawTextureRectRegion(pic, new Rect((r.width - pw) * 0.5f, 2f, pw, ph), new Rect(0f, 0f, 1f, 1f), Color.white);
                 }
                 canvas.DrawRect(new Rect(0f, r.height - 4f, r.width, 4f), col);
-                canvas.DrawRect(r, new Color(1f, 1f, 1f, 0.18f), false, 1f);
+                canvas.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1f);
                 canvas.Paint(mgc);
             };
             return t;
@@ -1019,7 +1021,7 @@ namespace WolfArena.UI
         void DrawCover(Sprite art, Rect r)
         {
             if (art == null)
-                canvas.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+                canvas.DrawRect(r, UiKit.INK);
             else
                 Login.DrawCover(canvas, art, r, Color.white);
         }
@@ -1044,14 +1046,14 @@ namespace WolfArena.UI
                 // the left part darker, so the name reads over any banner (their motifs sit on the right)
                 float x1 = sz.x * 0.46f;
                 float x2 = sz.x * 0.92f;
-                var a = new Color(0f, 0f, 0f, 0.8f);
-                var b = new Color(0f, 0f, 0f, 0.5f);
+                var a = UiColor.WithAlpha(UiKit.GLASS, 0.84f);
+                var b = new Color(0f, 0f, 0f, 0.55f);
                 var c = new Color(0f, 0f, 0f, 0f);
                 Quad(0f, x1, sz.y, a, b);
                 canvas.DrawPolygon(quad, quadColors);
                 Quad(x1, x2, sz.y, b, c);
                 canvas.DrawPolygon(quad, quadColors);
-                canvas.DrawRect(new Rect(0f, sz.y - 3f, sz.x, 3f), UiKit.ACCENT);
+                canvas.DrawRect(new Rect(0f, sz.y - 3f, sz.x, 3f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 canvas.Paint(mgc);
             };
             float avS = h - 36f;
@@ -1102,7 +1104,7 @@ namespace WolfArena.UI
             float x = 16f + avS + 16f;
             float nameW = w - x - (own ? 80f : 16f);
             var nm = UiKit.Ellipsis(UiKit.Outlined(UiKit.Label(who, FitSize(who, "heavy", own ? 31 : 36, 22, nameW - 8f), UiKit.TEXT, "heavy"),
-                4, new Color(0f, 0f, 0f, 0.55f)));
+                4, UiColor.WithAlpha(UiKit.GLASS, 0.62f)));
             nm.name = "CardName";
             nm.style.unityTextAlign = TextAnchor.MiddleLeft;
             float ny = own ? 10f : 14f;
@@ -1116,7 +1118,7 @@ namespace WolfArena.UI
             head.Add(lvRow);
             if (level > 0)                     // 0: unknown (a card from before v2, or none yet)
             {
-                var lv = UiKit.Outlined(UiKit.Label(GStr.Format("LV %d", level), 23, UiKit.ACCENT, "heavy"), 3, new Color(0f, 0f, 0f, 0.5f));
+                var lv = UiKit.Outlined(UiKit.Label(GStr.Format("LV %d", level), 23, UiKit.TEXT, "heavy"), 3, new Color(0f, 0f, 0f, 0.5f));
                 lv.name = "CardLevel";
                 lvRow.AddChild(lv);
             }
@@ -1137,7 +1139,7 @@ namespace WolfArena.UI
                 int next = LobbyHooks.LevelFrames ? LevelFrames.Next(level) : -1;
                 if (next >= 0)
                 {
-                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("NEXT FRAME: %s AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.GOLD, "heavy"), 3,
+                    var frame = UiKit.Outlined(UiKit.Label(GStr.Format("%s FRAME AT LV %d", LevelFrames.NAMES[next], LevelFrames.LEVELS[next]), 17, UiKit.TEXT, "heavy"), 3,
                         new Color(0f, 0f, 0f, 0.5f));
                     frame.name = "CardNextFrame";
                     frame.style.unityTextAlign = TextAnchor.MiddleLeft;
@@ -1149,8 +1151,8 @@ namespace WolfArena.UI
                 bar.generateVisualContent += mgc =>
                 {
                     Vector2 bs = bar.layout.size;
-                    canvas.DrawRect(new Rect(Vector2.zero, bs), new Color(1f, 1f, 1f, 0.18f));
-                    canvas.DrawRect(new Rect(0f, 0f, bs.x * (float)Game.LevelProgress(), bs.y), UiKit.ACCENT);
+                    canvas.DrawRect(new Rect(Vector2.zero, bs), UiColor.WithAlpha(UiKit.LINE, 0.16f));
+                    canvas.DrawRect(new Rect(0f, 0f, bs.x * (float)Game.LevelProgress(), bs.y), UiKit.TEXT);
                     canvas.Paint(mgc);
                 };
                 head.Add(bar);
@@ -1178,7 +1180,7 @@ namespace WolfArena.UI
             var d = new VisualElement { name = "StatusDot", pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(d, new Vector2(14f, 14f));
             UiLayout.SetSizeFlagsVertical(d, UiLayout.SIZE_SHRINK_CENTER);
-            Color dc = online ? SocialTexts.ONLINE_GREEN : new Color(0.55f, 0.55f, 0.58f);
+            Color dc = online ? SocialTexts.ONLINE_GREEN : UiColor.WithAlpha(UiKit.LINE, 0.2f);
             d.generateVisualContent += mgc =>
             {
                 canvas.DrawColoredPolygon(dot, dc);
@@ -1227,17 +1229,17 @@ namespace WolfArena.UI
                 // (the frame reaches 9 px out of the tile, into the card's own margin: the picture keeps most of its size)
                 var room = new Rect(-9f, -9f, sz.x + 18f, sz.y + 18f);
                 Rect open = LevelFrame.Opening(room);
-                canvas.DrawRect(open, new Color(0.07f, 0.07f, 0.08f, 0.95f));
+                canvas.DrawRect(open, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
                 SocialKit.DrawAvatar(canvas, pic, open);
                 if (button)
-                    canvas.DrawRect(new Rect(open.x, open.yMax - 22f, open.width, 22f), new Color(0f, 0f, 0f, hot ? 0.8f : 0.66f));
+                    canvas.DrawRect(new Rect(open.x, open.yMax - 22f, open.width, 22f), UiColor.WithAlpha(UiKit.GLASS, hot ? 0.84f : 0.66f));
                 LevelFrame.Draw(canvas, level, room);
                 return;
             }
-            canvas.DrawRect(new Rect(Vector2.zero, sz), new Color(0.07f, 0.07f, 0.08f, 0.95f));
+            canvas.DrawRect(new Rect(Vector2.zero, sz), UiColor.WithAlpha(UiKit.GLASS, 0.88f));
             SocialKit.DrawAvatar(canvas, pic, new Rect(new Vector2(3f, 3f), sz - new Vector2(6f, 6f)));
             if (button)
-                canvas.DrawRect(new Rect(3f, sz.y - 23f, sz.x - 6f, 20f), new Color(0f, 0f, 0f, 0.66f));
+                canvas.DrawRect(new Rect(3f, sz.y - 23f, sz.x - 6f, 20f), UiColor.WithAlpha(UiKit.GLASS, 0.76f));
             canvas.DrawRect(new Rect(Vector2.one, sz - new Vector2(2f, 2f)), hot ? Color.white : UiKit.ACCENT, false, 2f);
         }
 
@@ -1258,11 +1260,11 @@ namespace WolfArena.UI
             UiLayout.SetCustomMinimumSize(le, new Vector2(0f, 56f));
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(24);
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, BR));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, BR));
+            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, BR));
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, BR));
             le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("font_placeholder_color", new Color(1f, 1f, 1f, 0.35f));
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            le.AddThemeColorOverride("font_placeholder_color", UiKit.TEXT_DIM);
+            le.AddThemeColorOverride("caret_color", UiKit.TEXT);
             v.AddChild(le);
             var row = SocialKit.HBox(12);
             row.Alignment = UiBox.AlignmentMode.End;
@@ -1439,7 +1441,7 @@ namespace WolfArena.UI
                 note = BLOCKED_LINE;
             if (note != "")
             {
-                var nl = SocialKit.Wrapped(note, 17, UiKit.ACCENT, "bold", w);
+                var nl = SocialKit.Wrapped(note, 17, UiKit.TEXT, "bold", w);
                 nl.name = "PlayerNote";
                 playerBox.AddChild(nl);
             }

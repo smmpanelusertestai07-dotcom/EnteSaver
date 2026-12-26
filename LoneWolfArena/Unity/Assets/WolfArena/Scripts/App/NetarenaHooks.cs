@@ -465,12 +465,12 @@ namespace WolfArena.App
                 c.Add(picture);
                 UiTextureRect edges = UiKit.GradientRect(new[]
                 {
-                    (0f, new Color(0f, 0f, 0f, 0.28f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
-                    (Loading.FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, new Color(0f, 0f, 0f, 0.7f)),
+                    (0f, new Color(0f, 0f, 0f, 0.72f)), (0.14f, new Color(0f, 0f, 0f, 0f)),
+                    (Loading.FOOT_DARK, new Color(0f, 0f, 0f, 0f)), (1f, UiColor.WithAlpha(UiKit.GLASS, 0.76f)),
                 });
                 UiKit.FullRect(edges);
                 c.Add(edges);
-                var dark = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.5f), pickingMode = PickingMode.Ignore };
+                var dark = new UiColorRect { Color = UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.46f), pickingMode = PickingMode.Ignore };
                 UiKit.FullRect(dark);
                 c.Add(dark);
             }

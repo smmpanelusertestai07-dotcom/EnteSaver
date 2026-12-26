@@ -1101,20 +1101,25 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(m.X, Is.EqualTo(0.0));
         }
 
-        [Test]
+        [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void APictureAllocatesNothing()
         {
-            var s = new Stand(60.0);
-            s.Add(0.0, 15.0);
-            s.Add(1.5, 18.0);
-            s.AimAt(0.5, 1.25, 15.0);
-            s.Finger(true);
-            s.Fire(true);
-            s.Run(0.5);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 500; i++)
-                s.Picture(0.0005, i % 40 < 6 ? -0.02 : 0.0);
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+            // a fight's pictures, one a call: a drag of 6 and a rest of 34, over and over
+            static Action Pictures()
+            {
+                var s = new Stand(60.0);
+                s.Add(0.0, 15.0);
+                s.Add(1.5, 18.0);
+                s.AimAt(0.5, 1.25, 15.0);
+                s.Finger(true);
+                s.Fire(true);
+                s.Run(0.5);
+                int i = 0;
+                return () => s.Picture(0.0005, i++ % 40 < 6 ? -0.02 : 0.0);
+            }
+            Action before = Pictures();
+            for (int k = 0; k < 40; k++) before();      // (a fight before this one: what the program makes once is no picture's)
+            Allocations.AssertNone("500 pictures", Pictures(), 500, warm: false);
         }
 
         // the same number at every rate

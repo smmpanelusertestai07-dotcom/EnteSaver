@@ -43,13 +43,13 @@ namespace WolfArena.UI.Hud
             Rect plate = Rc(x - pad, y - h * 0.5, w + 2.0 * pad, h);
             ci.DrawRect(plate, A(PLATE_INK, PLATE * a));
             if (k.Mine)
-                ci.DrawRect(Rc(plate.x - FEED_MINE * u, plate.y, FEED_MINE * u, h), A(UiKit.ACCENT, a));
+                ci.DrawRect(Rc(plate.x - FEED_MINE * u, plate.y, FEED_MINE * u, h), A(UiKit.OURS, a));
             if (k.KillerN > 0)
                 HudTeam.NumberBox(ci, k.KillerN, P(x + FEED_BOX * 0.5 * fs, y), FEED_BOX * fs, a);
             HudDraw.Text(ci, k.Killer, P(x + (k.KillerN > 0 ? box * fs : 0.0), y), fs, A(k.Parts[0].Color, a), 0, 3, FEED_FONT);
             Vector2 c = P(x + left + gun * 0.5, y);
             if (k.Head)
-                Drop(ci, c, KILL_DROP * u, A(UiKit.DANGER, a));
+                Drop(ci, c, KILL_DROP * u, A(UiKit.THEIRS, a));
             HudDraw.Icon(ci, HudDraw.Tex(k.Icon), c, P(KILL_GUN_W * u, KILL_GUN_H * u), new Color(1f, 1f, 1f, (float)a));
             if (k.VictimN > 0)
                 HudTeam.NumberBox(ci, k.VictimN, P(x + left + gun + FEED_BOX * 0.5 * fs, y), FEED_BOX * fs, a);
@@ -89,7 +89,7 @@ namespace WolfArena.UI.Hud
         {
             if (!by.Has("hp"))
                 return 0.0;
-            hpLeftParts[0] = new TextPart("HIS HP LEFT ", new Color(0.78f, 0.8f, 0.84f));
+            hpLeftParts[0] = new TextPart("HIS HP LEFT ", UiKit.TEXT_DIM);
             hpLeftParts[1] = new TextPart(Num((int)GV.Int(by.Get("hp", ZERO))), Color.white);
             return HudDraw.TextParts(ci, hpLeftParts, at, fs, 2, 2, "bold") + fs;
         }

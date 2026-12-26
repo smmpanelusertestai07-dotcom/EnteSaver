@@ -88,8 +88,8 @@ namespace WolfArena.App
                 Color air = DOOR_GLOW_COLOR, ground = DOOR_STREAK_COLOR;
                 air.a *= up;
                 ground.a *= up;
-                doorGlow.SetColor(BaseColorId, air);
-                doorStreak.SetColor(BaseColorId, ground);
+                doorGlow.SetColor(ColourId, air);
+                doorStreak.SetColor(ColourId, ground);
             }
             float rims = Mathf.Lerp(1f, DOOR_RIMS, up);
             (Lights[1].intensity, Lights[2].intensity) = (rimCool * rims, rimWarm * rims);

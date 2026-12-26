@@ -24,8 +24,8 @@ namespace WolfArena.App
         const int TEXT = 18;
         static readonly float[] WIDTHS = { 230f, 62f, 62f, 90f, 86f, 82f, 62f, 66f, 62f, 90f };       // (SpeedTestReport.COLUMNS)
         const float FACT_NAME = 104f;
-        static readonly Color GROUND = new Color(0.06f, 0.05f, 0.08f, 1f);
-        static readonly Color STRIPE = new Color(1f, 1f, 1f, 0.05f);
+        static readonly Color GROUND = UiKit.INK;
+        static readonly Color STRIPE = UiColor.WithAlpha(UiKit.LINE, 0.04f);
 
         readonly UIDocument document;
 
@@ -67,14 +67,14 @@ namespace WolfArena.App
             // What it means, in words.
             VisualElement top = Line();
             top.style.justifyContent = Justify.SpaceBetween;
-            SlowLine = UiKit.Label(SpeedTestReport.SlowLine(slow), 34, slow == SlowPart.Nothing ? UiKit.TEXT : UiKit.ACCENT);
+            SlowLine = UiKit.Label(SpeedTestReport.SlowLine(slow), 34, slow == SlowPart.Nothing ? UiKit.TEXT : UiKit.BAD);
             top.Add(SlowLine);
-            top.Add(UiKit.Label("SPEED TEST", 24, Palette.TextDim));
+            top.Add(UiKit.Label("SPEED TEST", 24, UiKit.TEXT_DIM));
             page.Add(top);
             BestLine = UiKit.Label(SpeedTestReport.BestLine(best), 28);
             page.Add(BestLine);
             string helps = SpeedTestReport.HelpsLine(rows, phone.LimitFps);
-            page.Add(UiKit.Label(helps.Length > 0 ? helps : " ", TEXT, Palette.TextDim, "semi"));
+            page.Add(UiKit.Label(helps.Length > 0 ? helps : " ", TEXT, UiKit.TEXT_DIM, "semi"));
 
             // The steps, and the phone beside them.
             VisualElement middle = Line();
@@ -84,12 +84,12 @@ namespace WolfArena.App
             page.Add(middle);
             Table = new VisualElement { name = "Table" };
             middle.Add(Table);
-            Table.Add(Cells(SpeedTestReport.COLUMNS, Palette.TextDim, false));
+            Table.Add(Cells(SpeedTestReport.COLUMNS, UiKit.TEXT_DIM, false));
             for (int i = 0; i < rows.Count; i++)
-                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.ACCENT
-                    : i == SpeedTestRules.RUN && !SpeedTestRules.RunsWell(rows[i]) ? UiKit.GOLD : UiKit.TEXT, i % 2 == 0));
+                Table.Add(Cells(SpeedTestReport.Cells(rows[i]), i == best ? UiKit.TEXT
+                    : i == SpeedTestRules.RUN && !SpeedTestRules.RunsWell(rows[i]) ? UiKit.BAD : UiKit.TEXT, i % 2 == 0));
             for (int i = 0; bay != null && i < bay.Count; i++)
-                Table.Add(Cells(SpeedTestReport.Cells(bay[i]), SpeedTestRules.BayWell(bay[i]) ? UiKit.TEXT : UiKit.GOLD, (rows.Count + i) % 2 == 0));
+                Table.Add(Cells(SpeedTestReport.Cells(bay[i]), SpeedTestRules.BayWell(bay[i]) ? UiKit.TEXT : UiKit.BAD, (rows.Count + i) % 2 == 0));
             if (bay != null && bay.Count > 0)
                 for (int i = 0; i < Table.childCount; i++)
                     Table[i].style.height = ROW_MANY;
@@ -106,7 +106,7 @@ namespace WolfArena.App
             VisualElement bottom = Line();
             bottom.style.flexShrink = 0f;
             page.Add(bottom);
-            Label prompt = UiKit.Label(PROMPT, 28, UiKit.ACCENT);
+            Label prompt = UiKit.Label(PROMPT, 28, UiKit.TEXT);
             prompt.style.flexGrow = 1f;
             bottom.Add(prompt);
             AgainButton = UiKit.Button("AGAIN", 22, "dark", new Vector2(180f, 60f));
@@ -159,7 +159,7 @@ namespace WolfArena.App
             VisualElement line = Line();
             line.style.alignItems = Align.FlexStart;
             line.style.marginBottom = 5f;
-            Label what = UiKit.Label(name, TEXT, Palette.TextDim, "semi");
+            Label what = UiKit.Label(name, TEXT, UiKit.TEXT_DIM, "semi");
             what.style.width = FACT_NAME;
             what.style.flexShrink = 0f;
             line.Add(what);

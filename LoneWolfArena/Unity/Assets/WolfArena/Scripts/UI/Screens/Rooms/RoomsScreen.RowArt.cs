@@ -31,7 +31,7 @@ namespace WolfArena.UI
         /// <summary>room_list.gd PIC_W: the map's tile at the row's left.</summary>
         public const float PIC_W = 176f;
         /// <summary>The row's plate (cream words on it).</summary>
-        public static readonly Color PLATE = UiColor.WithAlpha(UiKit.CARD, 0.96f);
+        public static readonly Color PLATE = UiColor.WithAlpha(UiKit.CARD, 0.88f);
         const double ROW_CUT = 14.0;
         /// <summary>JOIN's plate, in the middle of the row's last JOIN_W pixels: its size, its cut corner and its darker foot.</summary>
         const float JOIN_PLATE_W = 88f, JOIN_PLATE_H = 44f, JOIN_CUT = 8f, JOIN_FOOT = 3f;
@@ -73,7 +73,7 @@ namespace WolfArena.UI
         {
             if (map == null)
             {
-                ci.DrawRect(r, new Color(0.1f, 0.1f, 0.12f));
+                ci.DrawRect(r, UiKit.INK);
                 return;
             }
             float want = r.width / Mathf.Max(r.height, 1f), w = map.width, h = map.height;
@@ -107,9 +107,9 @@ namespace WolfArena.UI
             rowPlate[4] = V(x0, h);
             ci.DrawColoredPolygon(rowPlate, PLATE);
             double w = sz.x - x0;
-            HudQuestion.DrawHazard(ci, new Rect((float)x0, (float)(h - 6.0), (float)(w - cut - 2.0), 4f), 5f, UiKit.ACCENT,
-                new Color(0.06f, 0.04f, 0.01f, 0.9f));
-            ci.DrawRect(new Rect((float)(sz.x - 62.0), 0f, 22f, 3f), UiKit.ACCENT);
+            HudQuestion.DrawHazard(ci, new Rect((float)x0, (float)(h - 6.0), (float)(w - cut - 2.0), 4f), 5f, UiColor.WithAlpha(UiKit.LINE, 0.34f),
+                UiColor.WithAlpha(UiKit.GLASS, 0.88f));
+            ci.DrawRect(new Rect((float)(sz.x - 62.0), 0f, 22f, 3f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
             // the map
             if (map != null)
             {
@@ -121,8 +121,8 @@ namespace WolfArena.UI
                 ci.DrawTextureRectRegion(map, pic, src, Color.white);
             }
             else
-                ci.DrawRect(pic, new Color(0.1f, 0.1f, 0.12f));
-            ci.DrawRect(new Rect(0f, (float)(pic.yMax - 24.0), pic.width, 24f), new Color(0f, 0f, 0f, 0.62f));
+                ci.DrawRect(pic, UiKit.INK);
+            ci.DrawRect(new Rect(0f, (float)(pic.yMax - 24.0), pic.width, 24f), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             if (pc == null || pc.IsEmpty())
                 HudDraw.Text(ci, Halls.Name(HallOf(e, pc)), V(pic.center.x, pic.yMax - 12.0), 17, UiKit.TEXT, 1, 0, "heavy");
             else
@@ -130,16 +130,16 @@ namespace WolfArena.UI
                 // a PAID room: our coin and ENTRY (coins) on a band over the picture's top, our gem and the PRIZE POOL
                 // (diamonds) on its foot
                 long fee = GV.Int(pc.Get("fee", 0L));
-                ci.DrawRect(new Rect(0f, 0f, pic.width, 28f), new Color(0f, 0f, 0f, 0.74f));
-                ci.DrawRect(new Rect(0f, 27f, pic.width, 1f), UiColor.WithAlpha(UiKit.ACCENT, 0.8f));
+                ci.DrawRect(new Rect(0f, 0f, pic.width, 28f), UiColor.WithAlpha(UiKit.GLASS, 0.76f));
+                ci.DrawRect(new Rect(0f, 27f, pic.width, 1f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 PaidArt.DrawCoin(ci, new Vector2(17f, 14f), 9.5f);
-                HudDraw.Text(ci, "ENTRY " + N(fee), new Vector2(33f, 14f), 17, UiKit.ACCENT, 0, 0, "heavy");
+                HudDraw.Text(ci, "ENTRY " + N(fee), new Vector2(33f, 14f), 17, UiKit.TEXT, 0, 0, "heavy");
                 string prize = "PRIZE UP TO " + N(ServerApi.Pool(fee, GV.Int(e.Get("size", 1L))));
                 double px = pic.center.x - (HudDraw.TextWidth(ci, prize, 17, "heavy") + 20.0) * 0.5;
                 PaidArt.DrawGem(ci, V(px + 7.0, pic.yMax - 12.0), 7f);
                 HudDraw.Text(ci, prize, V(px + 20.0, pic.yMax - 12.0), 17, PaidArt.GEM_BLUE, 0, 0, "heavy");
             }
-            ci.DrawRect(pic, new Color(0f, 0f, 0f, 0.55f), false, 1f);
+            ci.DrawRect(pic, UiColor.WithAlpha(UiKit.GLASS, 0.62f), false, 1f);
             // the columns: name and ID, mode and rules, team size and players, lock, join
             double c2 = x0 + w * 0.5;
             double c3 = x0 + w * 0.715;
@@ -149,7 +149,7 @@ namespace WolfArena.UI
             HudDraw.Text(ci, Fit(ci, GV.Str(e.Get("name", "")), nameW, 21, "heavy"), V(tx, 26.0), 21, UiKit.TEXT, 0, 0, "heavy");
             double idw = HudDraw.Text(ci, "ID:" + GV.Str(e.Get("code", "")), V(tx, 56.0), 17, UiKit.TEXT, 0, 0, "bold");
             HudDraw.Text(ci, Fit(ci, "HOST " + GV.Str(e.Get("host", "")), nameW - idw - 16.0, 17, "bold"), V(tx + idw + 16.0, 56.0), 17,
-                new Color(1f, 1f, 1f, 0.7f), 0, 0, "bold");
+                UiColor.WithAlpha(UiKit.LINE, 0.8f), 0, 0, "bold");
             HudDraw.Text(ci, RoomTexts.MODE_NAME, V(c2, 26.0), 18, UiKit.TEXT, 1, 0, "bold");
             HudDraw.Text(ci, Fit(ci, GV.Str(e.Get("rules", "")), w * 0.25, 17, "bold"), V(c2, 56.0), 17, new Color(1f, 1f, 1f, 0.88f), 1, 0, "bold");
             HudDraw.Text(ci, RoomTexts.SizeWord(GV.Int(e.Get("size", 1L))), V(c3, 26.0), 21, UiKit.TEXT, 1, 0, "heavy");
@@ -159,17 +159,17 @@ namespace WolfArena.UI
             HudDraw.Text(ci, nText, V(c3 + 10.0, 56.0), 18, full ? UiColor.Lightened(UiKit.BAD, 0.25f) : UiKit.TEXT, 1, 0, "number");
             if (GV.Truthy(e.Get("pw", false)))
                 DrawLock(ci, V(jx - 86.0, h * 0.5 - 2.0), UiKit.TEXT);
-            ci.DrawLine(V(jx - 44.0, 20.0), V(jx - 44.0, h - 24.0), new Color(1f, 1f, 1f, 0.3f), 1f);
+            ci.DrawLine(V(jx - 44.0, 20.0), V(jx - 44.0, h - 24.0), UiColor.WithAlpha(UiKit.LINE, 0.18f), 1f);
             bool playing = GV.Truthy(e.Get("playing", false));
             if (full || old)
             {
                 HudDraw.Text(ci, full ? "FULL" : "UPDATE", V(jx, h * 0.5 - 2.0), 17, UiKit.TEXT, 1, 0, "heavy");
-                ci.DrawColoredPolygon(Whole(sz, h, cut), new Color(0.04f, 0.03f, 0.05f, 0.5f));
+                ci.DrawColoredPolygon(Whole(sz, h, cut), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             }
             else if (playing)
             {
                 // its match runs: PLAYING in marigold where the join mark is, the row a little dimmed
-                ci.DrawColoredPolygon(Whole(sz, h, cut), new Color(0.04f, 0.03f, 0.05f, 0.38f));
+                ci.DrawColoredPolygon(Whole(sz, h, cut), UiColor.WithAlpha(UiKit.GLASS, 0.46f));
                 HudDraw.Text(ci, "PLAYING", V(jx - 4.0, h * 0.5 - 2.0), 17, PLAYING_GOLD, 1, 2, "heavy");
             }
             else
@@ -177,11 +177,11 @@ namespace WolfArena.UI
                 // what a tap here does, on a button's plate
                 var plate = new Rect((float)(sz.x - (JOIN_W + JOIN_PLATE_W) * 0.5f), (float)(h * 0.5 - 2.0 - JOIN_PLATE_H * 0.5), JOIN_PLATE_W, JOIN_PLATE_H);
                 HudDraw.CutPlate(ci, plate, JOIN_CUT, UiKit.ACCENT_EDGE);
-                HudDraw.CutPlate(ci, new Rect(plate.x, plate.y, plate.width, plate.height - JOIN_FOOT), JOIN_CUT, UiKit.ACCENT);
-                HudDraw.Text(ci, "JOIN", new Vector2(plate.center.x, plate.y + (JOIN_PLATE_H - JOIN_FOOT) * 0.5f), 22, UiKit.INK, 1, 0, "heavy");
+                HudDraw.CutPlate(ci, new Rect(plate.x, plate.y, plate.width, plate.height - JOIN_FOOT), JOIN_CUT, UiKit.ACCENT_FILL);
+                HudDraw.Text(ci, "JOIN", new Vector2(plate.center.x, plate.y + (JOIN_PLATE_H - JOIN_FOOT) * 0.5f), 22, UiKit.ON_ACCENT, 1, 0, "heavy");
             }
             if (pressed && !full && !old && !playing)
-                ci.DrawColoredPolygon(Whole(sz, h, cut), new Color(1f, 1f, 1f, 0.12f));
+                ci.DrawColoredPolygon(Whole(sz, h, cut), UiColor.WithAlpha(UiKit.LINE, 0.13f));
         }
 
         /// <summary>The whole row's shape (its bottom-right corner cut), for the dims and the pressed light.</summary>
@@ -210,7 +210,7 @@ namespace WolfArena.UI
         {
             ci.DrawArc(c + new Vector2(0f, -4f), 7f, (float)Math.PI, (float)(Math.PI * 2.0), 12, col, 3f, true);
             ci.DrawRect(new Rect(c + new Vector2(-10f, -4f), new Vector2(20f, 15f)), col);
-            ci.DrawRect(new Rect(c + new Vector2(-1.5f, 1f), new Vector2(3f, 6f)), new Color(0.2f, 0.13f, 0.02f));
+            ci.DrawRect(new Rect(c + new Vector2(-1.5f, 1f), new Vector2(3f, 6f)), UiKit.INK);
         }
     }
 }

@@ -92,6 +92,7 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/UI/mode_lonewolf.jpg"] = "two of them aiming at each other in that hall (duel.jpg, small)",
             ["Resources/Art/UI/banners/banner_3.png"] = "in our own teal, not yellow (Tools/look/make_look.py)",
             ["Resources/Art/UI/banners/banner_5.png"] = "the same",
+            ["Resources/Boot/boot_splash.png"] = "the same sign on the pages' ink, one ground from the icon to the first page (Tools/ported_from/core.txt)",
             ["Resources/Art/Hud/v_fire.png"] = "FIRE's own sign, a rifle round with two pale sparks (Tools/look/make_look.py)",
             ["Resources/Art/Textures/muzzle_flash.png"] = "four single flashes of our own (Tools/art/make_pictures.py)",
             ["Resources/Art/Textures/hazard_stripes.png"] = "river gauge boards for the stripes (Tools/art/make_pictures.py)",
@@ -159,7 +160,8 @@ namespace WolfArena.UI.Tests
             ["Resources/Art/guns/pick_kar98k.png"] = "the same",
             ["Resources/Art/guns/pick_sidearm.png"] = "the same",
             ["Resources/Art/Textures/sandbags.png"] = "the shield wall's sand bags (Tools/art/make_pictures.py)",
-            ["Resources/Art/Textures/window_view.png"] = "the river outside the hall's windows (the same script)",
+            ["Resources/Art/Textures/window_view.png"] = "the harbour outside the hall's windows (the same script)",
+            ["Resources/Art/Textures/roof_sky.png"] = "the sky over the hall's glass roof (the same script)",
             ["Resources/Art/Textures/floor_way.png"] = "the ways painted on the hall's floor (the same script)",
         };
 

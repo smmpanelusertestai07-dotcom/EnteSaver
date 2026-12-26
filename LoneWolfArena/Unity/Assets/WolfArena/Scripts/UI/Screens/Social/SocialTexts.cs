@@ -154,7 +154,7 @@ namespace WolfArena.UI
         /// <summary>STATUS: the social panel's status choice, [caption] and its colour (team_status 0 / 1 / 2).</summary>
         public static readonly ReadOnlyCollection<string> STATUS_NAMES = Array.AsReadOnly(new[] { "JOIN ME ANYTIME", "ONLINE", "BUSY" });
         public static readonly ReadOnlyCollection<Color> STATUS_COLORS = Array.AsReadOnly(new[] {
-            new Color(0.38f, 0.86f, 0.44f), new Color(0.98f, 0.78f, 0.2f), new Color(0.92f, 0.3f, 0.3f) });
+            UiKit.ONLINE, UiKit.TEXT, UiKit.BAD });
         public const float PANEL_X = 0.70f;          // the panel's left edge (share of the width)
         public const float PANEL_BOTTOM = 0.75f;     // its bottom (the mode card and START stay clear below)
         public const int ONLINE_MAX = 5;             // PLAYERS ONLINE rows under the friends
@@ -171,7 +171,7 @@ namespace WolfArena.UI
             searching ? "NO PLAYERS MATCH" : (tab == "recent" ? "You have not played with others yet." : "NO FRIENDS YET");
 
         /// <summary>A question that stands, and a "no" (the friends' panel).</summary>
-        public static readonly Color ASKED_MARIGOLD = UiKit.GOLD;
+        public static readonly Color ASKED_MARIGOLD = UiKit.TEXT;
 
         /// <summary>_row's "where": IN YOUR TEAM, IN A MATCH, ONLINE or OFFLINE.</summary>
         public static string Where(bool mate, bool playing, bool on) =>
@@ -301,7 +301,7 @@ namespace WolfArena.UI
 
         public static float WordsWidth(float cardLeft) => Mathf.Clamp(Mathf.Round((cardLeft - WORDS_LEFT) * WORDS_SHARE), WORDS_MIN, WORDS_MAX);
         public const float POPUP_W = 760f;
-        public static readonly Color ONLINE_GREEN = new Color(0.38f, 0.86f, 0.44f);
+        public static readonly Color ONLINE_GREEN = UiKit.ONLINE;
 
         /// <summary>The outfits (CharacterModel.BUNDLE_INFO on main, in its order: the table Looks): id and name.</summary>
         public static readonly ReadOnlyDictionary<string, string> OUTFIT_NAMES = NamesOfLooks();
@@ -583,10 +583,10 @@ namespace WolfArena.UI
         public static Color ResultColor(string r)
         {
             if (r == "won")
-                return UiKit.GOLD;
+                return UiKit.TEXT;
             if (r == "draw")
                 return UiKit.TEXT;
-            return new Color(0.66f, 0.67f, 0.7f);
+            return UiKit.TEXT_DIM;
         }
 
         // ---------------------------------------------------------------- another player's CAREER (lobby_net.gd)

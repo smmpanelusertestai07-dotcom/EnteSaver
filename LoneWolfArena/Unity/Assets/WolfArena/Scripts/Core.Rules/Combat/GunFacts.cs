@@ -1,7 +1,7 @@
 // Guns lane (new in Unity): what a player asks of a gun, worked out from the fight's own rules (Weapons.DamageAt, ZoneMult,
 // PenMult, FighterRules.HitPoints, WeaponState's burst): how many hits and how long until the other one is down, from where on
-// it gets weaker, how steady a burst stays, how long the reload is. Nothing here is a number of its own that a fight reads: the
-// page GUNS and the gun pick show it. Tests: Tests/Core.Rules/Combat/GunFactsTests.cs, and with real fighters
+// it gets weaker, how steady a burst stays, how long the reload is. Nothing here is a number of its own that a fight reads, and
+// no page shows it (a gun is learnt with it in hand). Tests: Tests/Core.Rules/Combat/GunFactsTests.cs, and with real fighters
 // Tests/Game/Fighters/GunFactsFightTests.cs.
 using System;
 using System.Collections.Generic;

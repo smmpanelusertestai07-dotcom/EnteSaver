@@ -18,8 +18,8 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 namespace WolfArena.UI.Tests
 {
     /// <summary>
-    /// The page GUNS as a player uses it: its door in the lobby's bottom bar, the classes and their guns, a gun's name, magazine,
-    /// bars and facts, the finger on the gun, TRY IT (the training with that gun, and back to the same gun, once), and that it
+    /// The page GUNS as a player uses it: its door in the lobby's bottom bar, the classes and their guns, a gun's name and
+    /// nothing to study beside it, the finger on the gun, TRY IT (the training with that gun, and back to the same gun, once), and that it
     /// closes like every page. How the gun looks is the app's to show (GunsSceneTests).
     /// </summary>
     public class GunsPageTests
@@ -122,7 +122,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void EveryClassShowsItsGunsAndEveryGunItsOwnNumbers()
+        public void EveryClassShowsItsGunsAndEveryGunItsName()
         {
             GunsPage page = OpenByTheDoor(Make());
             var seen = new List<string>();
@@ -138,16 +138,33 @@ namespace WolfArena.UI.Tests
                 foreach (string id in cards)
                 {
                     page.Q<UiButton>("GunCard_" + id).EmitPressed();
-                    WeaponDef d = Weapons.DEFS[id];
                     Assert.That(page.Gun, Is.EqualTo(id));
                     Assert.That(page.View.Gun, Is.EqualTo(id), "the big one is the same");
-                    Assert.That(Text(page, "GunName"), Is.EqualTo(d.Name));
-                    Assert.That(Text(page, "GunAdvice"), Is.EqualTo(GunWords.Advice(id)));
-                    Assert.That(Text(page, "GunMagazine"), Is.EqualTo(UiKit.IntText(d.Mag)));
+                    Assert.That(Text(page, "GunName"), Is.EqualTo(Weapons.DEFS[id].Name));
                 }
                 seen.AddRange(cards);
             }
             Assert.That(seen, Is.EquivalentTo(Guns), "every gun of the game, the one on the hip too");
+        }
+
+        /// No tables, bars and lines of a gun. The page's words are its title, the classes, the guns' names, the two
+        /// buttons and MY GUN; no number stands on it but in a gun's name.
+        [Test]
+        public void ThePageSaysAGunsNameAndNothingToStudy()
+        {
+            Lobby view = Make();
+            GunsPage page = OpenByTheDoor(view);
+            foreach (string id in Guns)
+            {
+                page.Show(id);
+                var said = page.Query<Label>().ToList().Select(l => l.text).Where(t => !string.IsNullOrEmpty(t)).ToList();
+                said.AddRange(page.Query<UiButton>().ToList().Select(b => b.text).Where(t => !string.IsNullOrEmpty(t)));
+                var may = new List<string> { GunsPage.TITLE, GunsPage.TRY, GunsPage.MAKE_MINE, Weapons.DEFS[id].Name };
+                may.AddRange(GunWords.CLASSES.Select(c => c.word));
+                Assert.That(said.Except(may), Is.Empty, id);
+                Assert.That(page.Query<Canvas2D>().ToList().Where(c => c.name.StartsWith("Gun", StringComparison.Ordinal) && !c.name.StartsWith("GunCard_", StringComparison.Ordinal)).Select(c => c.name),
+                    Is.EqualTo(new[] { "GunMine" }), id + ": nothing else is drawn on the page");
+            }
         }
 
         [Test]
@@ -198,13 +215,13 @@ namespace WolfArena.UI.Tests
 
         static bool Shown(VisualElement e) => e.style.display != DisplayStyle.None;
 
-        /// Whether `id`'s card has the teal corner at its upper right.
+        /// Whether `id`'s card has the teal corner at its upper left, along the plate's cut: clear of a long gun's muzzle.
         static bool HasTheOwnCorner(Lobby view, GunsPage page, string id)
         {
             var ci = new RecordingCanvas { Size = GunsLayout.Card(0).size };
             view.CanvasOf(page.Q<UiButton>("GunCard_" + id)).DrawTo(ci);
-            return ci.Calls.Any(c => c.Op == "draw_colored_polygon" && (Color)c["color"] == UiKit.ACCENT
-                && ((Vector2[])c["points"]).Contains(new Vector2(GunsLayout.CARD_W, 0f)));
+            return ci.Calls.Any(c => c.Op == "draw_colored_polygon" && (Color)c["color"] == UiKit.ACCENT_LINE
+                && ((Vector2[])c["points"]).Contains(new Vector2(GunsPage.OWN_CORNER, 0f)) && ((Vector2[])c["points"]).Contains(new Vector2(0f, GunsPage.OWN_CORNER)));
         }
 
         [Test]
@@ -335,7 +352,8 @@ namespace WolfArena.UI.Tests
         }
 
         /// pick_<id>: every gun of the game once, in colour, for the cards here and in the gun pick (tools/guns). A picture and no
-        /// glyph: packed on the phone, and as large as the phone draws it, so there are no smaller copies. (Its own .meta says so:
+        /// glyph: packed on the phone, and as large as the phone draws it, so there are no smaller copies, and cut to the gun: no empty
+        /// room round it that would make it small on its card. (Its own .meta says so:
         /// no import rule speaks for this folder.)
         [Test]
         public void EveryGunHasItsPictureInColourAndItIsALightOne()
@@ -354,7 +372,14 @@ namespace WolfArena.UI.Tests
                 Assert.That(ti.mipmapEnabled || ti.isReadable, Is.False, path + ": one copy in memory");
                 Assert.That(ti.wrapMode == TextureWrapMode.Clamp && ti.alphaIsTransparency, Is.True, path + ": clean edges");
                 ti.GetSourceTextureWidthAndHeight(out int w, out int h);
-                Assert.That((w, h), Is.EqualTo((256, 96)), path);
+                Assert.That(w == 512 && h <= 288 || h == 288 && w <= 512, Is.True, path + ": sharp on a tall screen " + w + "x" + h);
+                var t = new Texture2D(2, 2);
+                t.LoadImage(File.ReadAllBytes(path));
+                Color32[] px = t.GetPixels32();
+                UnityEngine.Object.DestroyImmediate(t);
+                bool Any(int x, int y, int dx, int dy, int n) => Enumerable.Range(0, n).Any(k => px[(y + dy * k) * w + x + dx * k].a > 60);
+                Assert.That(Enumerable.Range(0, 6).Any(k => Any(k, 0, 0, 1, h)) && Enumerable.Range(w - 6, 6).Any(k => Any(k, 0, 0, 1, h)), Is.True, path + ": the gun from side to side");
+                Assert.That(Enumerable.Range(0, 6).Any(k => Any(0, k, 1, 0, w)) && Enumerable.Range(h - 6, 6).Any(k => Any(0, k, 1, 0, w)), Is.True, path + ": and from top to bottom");
                 var canvas = new RecordingCanvas();
                 GunsPage.Picture(canvas, id, new Rect(0f, 0f, w, h), 1f);
                 Assert.That(((Texture2D)canvas.Calls[0]["texture"]).name, Is.EqualTo("pick_" + id), "the cards draw it");

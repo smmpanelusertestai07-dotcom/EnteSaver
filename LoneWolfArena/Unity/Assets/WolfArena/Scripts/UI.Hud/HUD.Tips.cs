@@ -135,8 +135,8 @@ namespace WolfArena.UI.Hud
                 double b = GMath.Clampf(TipLeft(i), 0.0, 1.0) * (1.0 - tipGone[i]);
                 Said(r);
                 HudDraw.CutPlate(ci, r, TIP_CUT * u, A(PLATE_INK, PLATE * b));
-                HudDraw.CutEdge(ci, r, TIP_CUT * u, A(UiKit.GOLD, b), 2.0 * px);
-                DrawTipNose(ci, r, HudLayout.Center(W(t.Id), Vs), u, A(UiKit.GOLD, b));
+                HudDraw.CutEdge(ci, r, TIP_CUT * u, A(UiKit.LINE, 0.34 * b), 2.0 * px);
+                DrawTipNose(ci, r, HudLayout.Center(W(t.Id), Vs), u, A(UiKit.LINE, 0.34 * b));
                 double y = r.y + (TIP_TOP + TIP_LH * 0.5) * u;
                 HudDraw.Text(ci, t.Line, P(r.center.x, y), fs, A(UiKit.TEXT, b), 1, 0, "bold");
                 if (t.Line2 != "")

@@ -75,18 +75,18 @@ namespace WolfArena.UI.Hud
         public const string FEED_FONT = "semi", FEED_VERB_FONT = "bold";      // the names' weight, and the verb's between them: it is read first
         static readonly Dictionary<string, Color> FEED_VERB_COLORS = new Dictionary<string, Color>(StringComparer.Ordinal)
         {
-            ["KNOCKED"] = UiKit.TEXT, ["REVIVED"] = new Color(0.45f, 0.9f, 0.5f),
-            ["LEFT"] = new Color(0.7f, 0.72f, 0.76f),
+            ["KNOCKED"] = UiKit.TEXT, ["REVIVED"] = UiKit.TEXT,
+            ["LEFT"] = UiKit.TEXT_DIM,
         };
         /// hud_team.gd's text colours: the player's team, the other team.
-        public static readonly Color BLUE_TEXT = new Color(0.55f, 0.82f, 1.0f);
-        public static readonly Color ORANGE_TEXT = new Color(1.0f, 0.68f, 0.45f);
+        public static readonly Color BLUE_TEXT = UiKit.ONLINE;
+        public static readonly Color ORANGE_TEXT = UiKit.BAD;
         /// hud_team.gd's KNOCKED red and OUT / LEFT grey.
-        public static readonly Color KNOCK_RED = new Color(0.95f, 0.24f, 0.2f);
-        public static readonly Color OUT_GREY = new Color(0.55f, 0.56f, 0.6f);
+        public static readonly Color KNOCK_RED = UiKit.BAD;
+        public static readonly Color OUT_GREY = UiKit.TEXT_DIM;
         /// The same two as letters on a dark plate, where the marks' own tones are too dark to be read.
-        public static readonly Color KNOCK_WORD = new Color(1.0f, 0.62f, 0.56f);
-        public static readonly Color OUT_WORD = new Color(0.74f, 0.75f, 0.79f);
+        public static readonly Color KNOCK_WORD = UiKit.BAD;
+        public static readonly Color OUT_WORD = UiKit.TEXT_DIM;
         /// An opponent who went down by itself: what out_banner says took them out.
         static readonly Dictionary<string, string> OUT_LINES = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -453,6 +453,7 @@ namespace WolfArena.UI.Hud
             if (minimap == null || !(layout.Get("minimap") is GDict w))
                 return;
             minimap.Place(R(HudLayout.MinimapRect(w, Vs)), Opacity(w));
+            minimap.Shown = !GunPage;
         }
 
         /// hud.gd bind(p, a): the player and the arena the HUD shows and drives, the player's hits and damage, the
@@ -649,22 +650,27 @@ namespace WolfArena.UI.Hud
             return player != null && player.Alive && ResultTitle() == "" && BreakStep() != "";
         }
 
-        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns on cooldown and the ROUNDS strip (who
-        /// picks for each round).
+        /// The weapon pick panel (HudPanels.open_pick); a 1 vs 1 passes the guns that rest.
         public void OpenWeaponPick(IReadOnlyList<string> options, string preselect, float seconds, Action<string> onPick,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+            IReadOnlyDictionary<string, int> cooldown = null)
         {
-            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, strip, "", LastRound());
+            panels.OpenPick(options, preselect, seconds, onPick, Round(), cooldown, "", LastRound());
         }
 
-        /// The side that does not pick: the same panel read-only (HudPanels.open_pick's `watch`) with `picker`'s name in
-        /// the header; Process closes it once the arena's PickedWeapon is set or the prep is over.
-        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker,
-            IReadOnlyDictionary<string, int> cooldown = null, IReadOnlyList<bool> strip = null)
+        /// The side that does not pick: a strip in the top middle (HudPanels.OpenPick's `watch`) that says `picker` is picking;
+        /// Process closes it once the arena's PickedWeapon is set or the prep is over.
+        public void WatchWeaponPick(IReadOnlyList<string> options, float seconds, string picker)
         {
-            panels.OpenPick(options, "", seconds, null, Round(), cooldown, strip, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker,
-                LastRound());
+            panels.OpenPick(options, "", seconds, null, Round(), null, string.IsNullOrEmpty(picker) ? "THE OTHER PLAYER" : picker, LastRound());
         }
+
+        /// This player's gun page is open (his pick, CHANGE GUN): it has the screen. The fight's buttons, the gun's panel, the small map
+        /// with what stands under it and the online match's buttons are neither drawn nor pressed under it, or its edges would cut them;
+        /// the stick, the gear and the ping beside it stay.
+        internal bool GunPage => panels.PageOpen;
+
+        /// The player moved FIRE to the left half of the screen (the HUD's editor): the thumb that presses stands there.
+        public bool LeftHanded => !layout.IsEmpty() && HudLayout.Center(W("fire_r"), Vs).x < size.x * 0.5f;
 
         int Round() => arena != null ? arena.RoundIndex : 1;
 
@@ -703,7 +709,7 @@ namespace WolfArena.UI.Hud
                 Killer = killer ?? "", Victim = victim ?? "", Weapon = weaponName ?? "", Icon = weaponIcon ?? "",
                 Head = headshot, Mine = mine, T = life, Life = life, Verb = verb ?? "",
             };
-            k.Parts = FeedParts(k, mine ? new Color(0.75f, 0.9f, 1.0f) : Color.white,
+            k.Parts = FeedParts(k, mine ? UiKit.TEXT : Color.white,
                 headshot ? HudDraw.FEED_HEAD : HudDraw.FEED_ELIM, Color.white, SettingOn("kill_feed_full", true));
             killFeed.Insert(0, k);
             while (killFeed.Count > feedLines)
@@ -720,7 +726,7 @@ namespace WolfArena.UI.Hud
             parts[1] = new TextPart((full || k.Verb != "" ? FeedVerb(k.Verb, k.Head) : ">") + "  ", verbCol);
             parts[2] = new TextPart(k.Victim, victimCol);
             if (gun)
-                parts[3] = new TextPart("  (" + k.Weapon + ")", new Color(1f, 1f, 1f, 0.82f));
+                parts[3] = new TextPart("  (" + k.Weapon + ")", UiKit.TEXT_DIM);
             return parts;
         }
 

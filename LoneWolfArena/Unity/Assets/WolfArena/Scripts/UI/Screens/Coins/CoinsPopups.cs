@@ -169,7 +169,7 @@ namespace WolfArena.UI
             var top = new UiBox(false);
             top.Separation = 30;
             v.AddChild(top);
-            top.AddChild(CoinsDraw.CoinLine(CoinsTexts.FeeHead(fee), 26, UiKit.ACCENT, "FeeHead"));
+            top.AddChild(CoinsDraw.CoinLine(CoinsTexts.FeeHead(fee), 26, UiKit.TEXT, "FeeHead"));
             top.AddChild(CoinsDraw.GemLine(CoinsTexts.FeePool(fee, GV.Int(card.Get("size", 1L))), 22, CoinsDraw.GEM_BLUE, "FeePool"));
             Label t = UiKit.Label("", 19, UiKit.TEXT, "semi");
             t.name = "FeeText";
@@ -332,7 +332,7 @@ namespace WolfArena.UI
             };
             art.Add(canvas);
             v.AddChild(art);
-            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.GOLD, "heavy");
+            Label amt = UiKit.Label(CoinsTexts.BonusAmount(n), 46, UiKit.TEXT, "heavy");
             amt.name = "BonusAmount";
             amt.style.unityTextAlign = TextAnchor.UpperCenter;
             v.AddChild(amt);

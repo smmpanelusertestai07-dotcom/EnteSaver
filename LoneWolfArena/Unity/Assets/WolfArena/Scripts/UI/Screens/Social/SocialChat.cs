@@ -144,7 +144,7 @@ namespace WolfArena.UI
             // the panel, so no lobby button under the chat can be pressed while it is open
             var outside = new UiButton { name = "ChatOutside", focusable = false };
             UiKit.FullRect(outside);
-            var dim = UiKit.Box(new Color(0f, 0f, 0f, 0.18f), 0, 0, Color.clear, 0f);
+            var dim = UiKit.Box(new Color(0f, 0f, 0f, 0.72f), 0, 0, Color.clear, 0f);
             foreach (string st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 outside.AddThemeStyleboxOverride(st, dim);
             outside.Pressed += dlg.Back;
@@ -153,7 +153,7 @@ namespace WolfArena.UI
             UiKit.Anchor(fr, 0f, 0f, PANEL_W, 1f);
             var fs = UiKit.Box(UiKit.CHAT_BG, 0, 0, Color.clear, 0f);
             fs.BorderWidthRight = 1;
-            fs.BorderColor = new Color(1f, 1f, 1f, 0.12f);
+            fs.BorderColor = UiColor.WithAlpha(UiKit.LINE, 0.09f);
             fr.AddThemeStyleboxOverride("panel", fs);
             UiLayout.SetMouseFilter(fr, UiLayout.MOUSE_FILTER_STOP);
             page.Add(fr);
@@ -215,7 +215,7 @@ namespace WolfArena.UI
             x.name = "Close";
             x.Pressed += s.Dialogs.Back;
             tabs.AddChild(x);
-            var line = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.14f), pickingMode = PickingMode.Ignore };
+            var line = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.16f), pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(line, new Vector2(0f, 1f));
             v.AddChild(line);
             var body = SocialKit.HBox(0);
@@ -229,7 +229,7 @@ namespace WolfArena.UI
             UiLayout.SetSizeFlagsHorizontal(people, UiLayout.SIZE_EXPAND_FILL);
             peopleSc.Add(people);
             RefreshPeople();
-            var sep = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.08f), pickingMode = PickingMode.Ignore };
+            var sep = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.08f), pickingMode = PickingMode.Ignore };
             UiLayout.SetCustomMinimumSize(sep, new Vector2(1f, 0f));
             body.AddChild(sep);
             var convM = new UiPanel { name = "ChatConv" };
@@ -374,7 +374,7 @@ namespace WolfArena.UI
             root.Add(catcher);
             quickList = catcher;
             var panel = new UiPanel();
-            panel.Panel = UiKit.Box(new Color(0.05f, 0.045f, 0.06f, 0.97f), 8, 1, new Color(1f, 1f, 1f, 0.2f), QUICK_EDGE);
+            panel.Panel = UiKit.Box(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), QUICK_EDGE);
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
             catcher.Add(panel);
             var v = SocialKit.VBox((int)QUICK_GAP);
@@ -509,24 +509,24 @@ namespace WolfArena.UI
                     Vector2 sz = ci.Size;
                     if (on)
                     {
-                        ci.DrawRect(new Rect(Vector2.zero, sz), new Color(1f, 1f, 1f, 0.08f));
+                        ci.DrawRect(new Rect(Vector2.zero, sz), UiColor.WithAlpha(UiKit.LINE, 0.08f));
                         ci.DrawRect(new Rect(0f, 0f, 4f, sz.y), UiKit.ACCENT);
                     }
                     else if (b.IsPressed())
-                        ci.DrawRect(new Rect(Vector2.zero, sz), new Color(1f, 1f, 1f, 0.05f));
+                        ci.DrawRect(new Rect(Vector2.zero, sz), UiColor.WithAlpha(UiKit.LINE, 0.04f));
                     var r = new Rect(12f, 8f, 44f, 44f);
                     if (art != null)
                         ci.DrawTextureRectRegion(art.texture, r, Login.RegionOf(art), Color.white);
-                    ci.DrawRect(r, new Color(1f, 1f, 1f, 0.7f), false, 1.5f);
+                    ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.8f), false, 1.5f);
                     if (online)
                         ci.DrawCircle(new Vector2(r.xMax, r.yMax) - new Vector2(3f, 3f), 5f, SocialTexts.ONLINE_GREEN);
                     ci.DrawString("bold", new Vector2(64f, sz.y * 0.5f + 7f), fname, HAlign.Left, sz.x - 64f - (unread > 0 ? 30f : 6f), 17,
-                        on ? UiKit.ACCENT : UiKit.TEXT);
+                        on ? UiKit.TEXT : UiKit.TEXT);
                     if (unread > 0)
                     {
                         var c = new Vector2(sz.x - 16f, sz.y * 0.5f);
-                        ci.DrawCircle(c, 11f, UiKit.DANGER_FILL);
-                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9), 0), HAlign.Center, 22f, 14, Color.white);
+                        ci.DrawCircle(c, 11f, UiKit.DOT);
+                        ci.DrawString("bold", c + new Vector2(-11f, 5f), GStr.Num(Math.Min(unread, 9), 0), HAlign.Center, 22f, 14, UiKit.TEXT);
                     }
                 };
                 b.Add(art2);
@@ -567,7 +567,7 @@ namespace WolfArena.UI
                 if (GV.Truthy(m.Get("leader", false)))
                 {
                     var tag = UiKit.Label(Link.InRoom() ? "HOST" : "LEAD", 17, UiKit.INK, "heavy");
-                    SocialKit.LabelBox(tag, UiKit.Chamfer(UiKit.ACCENT, 3, 0, Color.clear, 4f, new[] { "br" }));
+                    SocialKit.LabelBox(tag, UiKit.Chamfer(UiKit.TEXT, 3, 0, Color.clear, 4f, new[] { "br" }));
                     UiLayout.SetSizeFlagsVertical(tag, UiLayout.SIZE_SHRINK_CENTER);
                     row.AddChild(tag);
                 }
@@ -713,7 +713,7 @@ namespace WolfArena.UI
                 var r = new Rect(Vector2.zero, ci.Size);
                 if (art != null)
                     ci.DrawTextureRectRegion(art.texture, r, Login.RegionOf(art), Color.white);
-                ci.DrawRect(r, new Color(1f, 1f, 1f, 0.75f), false, 1.5f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.LINE, 0.8f), false, 1.5f);
             });
             UiLayout.SetSizeFlagsVertical(av, UiLayout.SIZE_SHRINK_BEGIN);
             row.AddChild(av);
@@ -730,7 +730,7 @@ namespace WolfArena.UI
             }
             var p = new UiPanel();
             UiLayout.SetSizeFlagsHorizontal(p, UiLayout.SIZE_SHRINK_BEGIN);
-            p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, new Color(1f, 1f, 1f, 0.22f), 12f);
+            p.Panel = UiKit.Box(UiKit.BUBBLE, 0, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 12f);
             var l = UiKit.Label(text, 18, UiKit.TEXT, "semi");
             l.style.whiteSpace = WhiteSpace.Normal;
             const float MOST = 330f;
@@ -854,7 +854,7 @@ namespace WolfArena.UI
             {
                 note.text = why == "EMPTY" && !string.IsNullOrWhiteSpace(field.Text) ? ONLY_LETTERS
                     : REASONS.TryGetValue(why, out string r) ? r : why;
-                note.style.color = UiKit.ACCENT;
+                note.style.color = UiKit.TEXT;
             }
         }
 

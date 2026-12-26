@@ -52,17 +52,17 @@ namespace WolfArena.UI
         public static void Wheel(ICanvas2D ci, Vector2 c, float r, int[] wheel, int chosen, int name)
         {
             float mid = r * MIDDLE;
-            HudDraw.Disk(ci, c, r, UiColor.WithAlpha(UiKit.INK, 0.86f));
+            HudDraw.Disk(ci, c, r, UiColor.WithAlpha(UiKit.GLASS, 0.86f));
             if (chosen >= 0)
                 Field(ci, c, mid, r, chosen, UiKit.ACCENT);
-            Color line = UiColor.WithAlpha(UiKit.TEXT, 0.16f);
+            Color line = UiColor.WithAlpha(UiKit.LINE, 0.16f);
             for (int f = 0; f < EmoteWheel.FIELDS; f++)
             {
                 EmoteWheel.Way(f + 0.5, out double x, out double y);
                 var d = new Vector2((float)x, (float)y);
                 ci.DrawLine(c + d * mid, c + d * (r - 1f), line, 1.5f, true);
             }
-            HudDraw.Ring(ci, c, r - 1.0, UiColor.WithAlpha(UiKit.TEXT, 0.42f), 2.0);
+            HudDraw.Ring(ci, c, r - 1.0, UiColor.WithAlpha(UiKit.LINE, 0.42f), 2.0);
             HudDraw.Disk(ci, c, mid, UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.95f));
             HudDraw.Ring(ci, c, mid - 0.75, UiColor.WithAlpha(chosen >= 0 ? UiKit.ACCENT : UiKit.TEXT, chosen >= 0 ? 1f : 0.42f), 1.5);
             float k = mid * 0.26f;                           // let go here: nothing
@@ -73,7 +73,7 @@ namespace WolfArena.UI
             for (int f = 0; f < EmoteWheel.FIELDS && f < wheel.Length; f++)
             {
                 Vector2 at = At(c, r, f);
-                Color col = f == chosen ? UiKit.INK : UiKit.TEXT;
+                Color col = f == chosen ? UiKit.ON_ACCENT : UiKit.TEXT;
                 HudDraw.Icon(ci, Picture(wheel[f]), at - new Vector2(0f, name * 0.62f), new Vector2(side, side), col);
                 if (name > 0)
                     HudDraw.Text(ci, Emotes.Name(wheel[f]), at + new Vector2(0f, side * 0.5f + name * 0.12f), name, col);

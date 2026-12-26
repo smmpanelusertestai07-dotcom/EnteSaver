@@ -28,8 +28,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
     {
         const double FrameMs = 1000.0 / 60;
 
-        static object sink;
-
         static string F(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
 
         static MatchClient Joining(out LoopbackNet net, out LoopbackRoom room, bool startOnReady = false)
@@ -614,14 +612,6 @@ namespace WolfArena.Net.Protocol.Tests.Match
             b[at + 3] = (byte)(v >> 24);
         }
 
-        static long Allocated(Action body, int times)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < times; i++) body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test, Category("NotOnThePhone")]   // (IL2CPP counts no thread's allocations)
         public void NothingIsAllocatedPerFrame()
         {
@@ -706,23 +696,7 @@ namespace WolfArena.Net.Protocol.Tests.Match
             Assert.That(c.Clock.Running, Is.True, "the input clock runs");
             Assert.That(c.Packer.InputsSent, Is.GreaterThan(100));
             Assert.That(c.Others.Count, Is.EqualTo(1));
-            long probe = Allocated(() => sink = new byte[1024], 4);
-            if (probe >= 4 * 1024)
-            {
-                Assert.That(Allocated(one, 10000), Is.EqualTo(0), "bytes allocated by 10000 frames");
-            }
-            else
-            {
-#if UNITY_5_3_OR_NEWER
-                // Unity's Mono counts no thread's bytes: the Test Framework's GC.Alloc recorder does (MatchOthersTests).
-                TestContext.WriteLine("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture)
-                    + " of 4096 bytes: Unity's GC.Alloc recorder measures instead");
-                Assert.That(() => { sink = new byte[1024]; }, UnityEngine.TestTools.Constraints.Is.AllocatingGCMemory(), "Unity's GC.Alloc recorder, given a 1 KB array");
-                Assert.That(() => { for (int i = 0; i < 10000; i++) one(); }, UnityEngine.TestTools.Constraints.ConstraintExtensions.AllocatingGCMemory(Is.Not), "10000 frames");
-#else
-                Assert.Fail("GC.GetAllocatedBytesForCurrentThread counted " + probe.ToString(CultureInfo.InvariantCulture) + " of 4096 bytes on this runtime");
-#endif
-            }
+            Allocations.AssertNone("10000 frames", one, 10000);
             // (and the frames did what a match's do)
             Assert.That(c.Socket.IsOpen, Is.True);
             Assert.That(c.Socket.PingsAnswered, Is.GreaterThan(150));

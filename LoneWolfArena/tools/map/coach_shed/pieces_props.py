@@ -5,13 +5,13 @@ import math
 
 import numpy as np
 
-from shedlib import BLUE_DK, BRICK, BRICK_DK, CLAY, CREAM, CREAM_DK, GREEN, IRON, LIGHT, RIVER, SLATE, STEEL, STEEL_DK, Mesh, mix, rgb, rot, side
+from shedlib import BLUE_DK, BRICK, BRICK_DK, CLAY, CREAM, CREAM_DK, HARBOUR, IRON, LIGHT, PALE_BLUE, SLATE, STEEL, STEEL_DK, Mesh, mix, rgb, rot, side
 
-WOOD = rgb("9C8B77")
-WOOD_DK = rgb("7C6B58")
-SLEEPER = rgb("827668")
-DARK = rgb("4F5655")
-JUTE = rgb("A8997C")
+WOOD = rgb("BC996F")
+WOOD_DK = rgb("967450")
+SLEEPER = rgb("96826A")
+DARK = rgb("4F5862")
+JUTE = rgb("C2AF8A")
 
 
 # ------------------------------------------------------------------ wheels
@@ -29,7 +29,7 @@ def wheel_rack(low=False):
     """Rack with sixteen wheels, two rows on each side of a closed steel wall."""
     m = Mesh("wheel_rack", low, 31)
     X, H, Z = 0.6, 2.4, 2.1
-    f = RIVER
+    f = PALE_BLUE
     for s in (-1, 1):
         L = "X" if s > 0 else "x"
         m.push((s * X, 0, 0), side(L))
@@ -261,7 +261,7 @@ def bins(low=False):
     m = Mesh("bins", low, 36)
     bin_box(m, (0, 0, 0), SLATE, SLATE)
     bin_box(m, (0, 1.2, 0), mix(CLAY, SLATE, 0.25), mix(STEEL, LIGHT, 0.2))
-    bin_box(m, (1.2, 0, 0), RIVER, mix(STEEL, LIGHT, 0.2))
+    bin_box(m, (1.2, 0, 0), PALE_BLUE, mix(STEEL, LIGHT, 0.2))
     return m
 
 
@@ -269,7 +269,7 @@ def cupboards(low=False):
     """Four steel cupboards side by side, doors to both sides of the platform."""
     m = Mesh("cupboards", low, 37)
     X, H, Z = 0.5, 2.8, 1.6
-    base = mix(RIVER, SLATE, 0.35)
+    base = mix(PALE_BLUE, SLATE, 0.35)
     m.box((0, H / 2, 0), (2 * X - 0.06, H - 0.01, 2 * Z - 0.02), 0.012, mix(base, STEEL_DK, 0.55), skip="y", tints={"Y": mix(base, LIGHT, 0.12)}, wear=0.3, cell=1.5)
     m.box((0, 0.06, 0), (2 * X - 0.02, 0.12, 2 * Z - 0.01), 0.012, STEEL_DK, "steel", skip="yY")
     m.box((0, H - 0.05, 0), (2 * X, 0.10, 2 * Z), 0.018, base, wear=0.45, cell=1.6)
@@ -326,7 +326,7 @@ def fill_shelf(m, kind, x, y, h):
     """Things on one shelf field, 0.9 m wide, their fronts just behind the solid box' face."""
     r = m.rng
     if kind == "chest":
-        t = r.choice([BRICK_DK, GREEN, mix(BLUE_DK, SLATE, 0.4)])
+        t = r.choice([BRICK_DK, HARBOUR, mix(BLUE_DK, SLATE, 0.4)])
         m.box((x - 0.05, y + 0.17, -0.09), (0.70, 0.34, 0.16), 0.016, t, skip="zy", wear=0.45)
         m.box((x - 0.05, y + 0.26, -0.005), (0.72, 0.03, 0.02), 0, mix(t, STEEL_DK, 0.4), "steel", skip="z")
         m.box((x - 0.05, y + 0.38, -0.10), (0.26, 0.04, 0.05), 0, STEEL, "steel", skip="z")
@@ -357,7 +357,7 @@ def tractor(low=False):
     """A small rail tractor, a plain box on four wheels with a cab at one end; it points along z."""
     m = Mesh("tractor", low, 39)
     X, H, Z = 1.2, 2.6, 2.3
-    body, upper, rf = GREEN, mix(CREAM, LIGHT, 0.12), mix(SLATE, LIGHT, 0.15)
+    body, upper, rf = HARBOUR, mix(CREAM, LIGHT, 0.12), mix(SLATE, LIGHT, 0.15)
     foot, belt, top = 0.60, 1.46, H - 0.10
     r = 0.10
     n = 2 if m.low else 4
@@ -390,7 +390,7 @@ def tractor(low=False):
         m.sheet((0, 0, -b), (1, 0, 0), (0, 1, 0), xs, [belt, 1.62, 2.28, top], tint=upper, fit=True,
                 keep=lambda x, y, W=W: not any(p < x < q and c < y < d for p, q, c, d in W))
         for (p, q, c, d) in W:
-            m.sheet((0, 0, -0.045), (1, 0, 0), (0, 1, 0), [p, q], [c, d], tint=rgb("4B5D5F"), band="glass", fit=True)
+            m.sheet((0, 0, -0.045), (1, 0, 0), (0, 1, 0), [p, q], [c, d], tint=rgb("5A84A8"), band="glass", fit=True)
             m.ring(p - 0.05, q + 0.05, c - 0.05, d + 0.05, 0.055, -0.046, 0.006, STEEL_DK)
         m.box((0, belt, -0.004), (2 * w - 0.12, 0.08, 0.03), 0.012, LIGHT, skip="z", wear=0.3)
         m.box((0, foot + 0.02, -0.012), (2 * w - 0.02, 0.22, 0.05), 0.014, STEEL, "steel", skip="z", wear=0.4)
@@ -446,9 +446,9 @@ def store(low=False):
     doors = [(-2.72, -0.28), (0.12, 2.56)]
     xs = sorted({-X, X, *(v for d in doors for v in d)})
     m.sheet((0, 0, -0.02), (1, 0, 0), (0, 1, 0), xs, [0, 1.30, 2.14, H - 0.06], keep=lambda x, y: y > 2.14 or not any(a < x < b for a, b in doors),
-            paint=lambda x, y: (GREEN if y < 1.3 else cream, "plaster"))
+            paint=lambda x, y: (HARBOUR if y < 1.3 else cream, "plaster"))
     for i, (a, b) in enumerate(doors):
-        shutter(m, a, b, 0.0, 2.14, -0.045, mix(SLATE, LIGHT, 0.12) if i == 0 else mix(RIVER, LIGHT, 0.10), 0.165)
+        shutter(m, a, b, 0.0, 2.14, -0.045, mix(SLATE, LIGHT, 0.12) if i == 0 else mix(PALE_BLUE, LIGHT, 0.10), 0.165)
         m.ring(a - 0.07, b + 0.07, 0.0, 2.21, 0.08, -0.044, 0.014, STEEL, open_foot=True, ch=0.012)
         m.box(((a + b) / 2, 0.05, -0.012), (b - a, 0.09, 0.04), 0.012, STEEL_DK, "steel", skip="zy", wear=0.4)
         m.box(((a + b) / 2, 0.34, -0.008), (0.30, 0.05, 0.03), 0, STEEL_DK, "steel", skip="z")
@@ -457,7 +457,7 @@ def store(low=False):
     m.box((X - 0.05, 1.27, 0.0), (0.10, H - 0.14, 0.03), 0.012, WOOD_DK, "planks", skip="zyY", turn="Z", wear=0.35)
     m.pop()
     m.push((X, 0, 0), side("X"))
-    m.sheet((0, 0, -0.02), (1, 0, 0), (0, 1, 0), [-Z, -0.1, Z], [0, 1.30, H - 0.06], paint=lambda x, y: (GREEN if y < 1.3 else cream, "plaster"))
+    m.sheet((0, 0, -0.02), (1, 0, 0), (0, 1, 0), [-Z, -0.1, Z], [0, 1.30, H - 0.06], paint=lambda x, y: (HARBOUR if y < 1.3 else cream, "plaster"))
     m.box((0, H - 0.05, -0.005), (2 * Z, 0.10, 0.05), 0.014, WOOD_DK, "planks", skip="z", wear=0.35)
     m.box((-Z + 0.05, 1.27, 0.0), (0.10, H - 0.14, 0.03), 0.012, WOOD_DK, "planks", skip="zyY", turn="Z", wear=0.35)
     m.box((Z - 0.05, 1.27, 0.0), (0.10, H - 0.14, 0.03), 0, WOOD_DK, "planks", skip="zyY", turn="Z")

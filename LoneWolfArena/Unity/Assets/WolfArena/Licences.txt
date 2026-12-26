@@ -178,11 +178,14 @@ rules (rsa.c, constant_time.c, pk_wrap.c, oid.c) and its CBC chaining (aes.c)
   Apache License 2.0 text go with the game. NOTICE.
   Compiled into the game's code (libil2cpp.so, named above).
 
-Resources/Fonts/ - Rajdhani (ui_semibold.ttf, ui_bold.ttf; Indian Type Foundry), Teko (number.ttf,
-number_light.ttf; The Teko Project Authors), Bebas Neue (title.ttf; The Bebas Neue Project Authors)
+Resources/Fonts/ - ui_semibold.ttf, title.ttf, number.ttf: cut from Saira Semi Condensed (The Saira Project Authors), the rupee
+sign from Archivo (The Archivo Project Authors, https://github.com/Omnibus-Type/Archivo)
   SIL Open Font License 1.1: free use, embedding and distribution, commercial included; the licence
   text stays with the fonts (Resources/Fonts/LICENSE.txt, the copyright lines and the whole licence); the fonts
-  may not be sold on their own. Copied unchanged from the Godot game (assets/fonts). NOTICE.
+  may not be sold on their own. Changed: three cuts made by Tools/fonts/cut_letters.py from the npm packages
+  @fontsource/saira-semi-condensed 6.0.0 and @fontsource-variable/archivo 6.0.0 (two weights, fewer letters, digits of
+  one width, room between capitals). They are named Look Text, Look Caps and Look Number, because "Saira" is a reserved
+  font name that a changed file may not bear. NOTICE.
 
 Resources/Art/character/*.glb - the character's base body, skin, hair and clothes
   From the MakeHuman / MPFB2 asset packs, CC0 1.0 (public domain dedication); assembled, recoloured,
@@ -401,7 +404,7 @@ the music), Resources/Boot/boot_splash.png
 
 Resources/Art/Textures/sandbags.png (the shield wall's sand bags), hazard_stripes.png (the river gauge boards), signs.png
 (the enamel plates), floor_hatch.png (the places painted on the floor, and the hall's number) and floor_way.png (the ways on it),
-Resources/Art/Textures/window_view.png (the river and the palms outside the hall's windows)
+Resources/Art/Textures/window_view.png (the harbour outside the hall's windows) and roof_sky.png (the sky over its glass roof)
   Made for this game with Tools/art/make_pictures.py, from arithmetic alone (shapes and seeded noise; no photo and no
   other picture goes in), December 2026: ours. The letters and numbers on the boards and plates are drawn with the
   game's own fonts (Resources/Fonts). "python3 Tools/art/make_pictures.py --check" says whether a file is what the
@@ -410,7 +413,8 @@ Resources/Art/Textures/window_view.png (the river and the palms outside the hall
 Resources/Art/Look/results_place.jpg (the hall behind the results' hero) and, by the same script,
 Resources/Art/UI/lobby_skyline.png
   Made for this game with Tools/look/monsoon_hall.py, December 2026: a place of our own, built by the script and rendered with
-  Blender (the skyline: its clouds; the works before them are painted by Tools/look/yard_card.py): ours. No photo, picture or
+  Blender (the skyline: the works are painted by Tools/look/yard_card.py, their day's colours, the blue sky and its clouds by
+  Tools/look/day_card.py): ours. No photo, picture or
   model of others goes in.
 
 Resources/Art/Look/duel.jpg, squad.jpg and practice.jpg, Resources/Art/UI/keyart_clean.jpg and mode_lonewolf.jpg (the large
@@ -493,6 +497,10 @@ com.unity.ext.nunit 2.0.5 (Unity's build of NUnit)
   Unity Package Distribution License.
 Dotnet/ (dotnet test, from NuGet): NUnit 3.14.0, NUnit3TestAdapter 4.6.0, Microsoft.NET.Test.Sdk 17.14.1
   MIT.
+Tests/UI/GodotFonts/ (the first game's letters, for the tests against its goldens) - Rajdhani (Indian Type Foundry), Teko (The Teko
+Project Authors), Bebas Neue (The Bebas Neue Project Authors); Tools/fonts/ (what the game's letters are cut from) - Saira Semi
+Condensed (The Saira Project Authors), Archivo (The Archivo Project Authors)
+  SIL Open Font License 1.1, the text beside each (LICENSE.txt, LICENSE). Unchanged files.
 
 Resources/Art/character/anims_extra2.glb, the clip lobby_easy - how a man stands in the lobby
   Made for this game with our own script (tools/character/lobby_easy.py; December 2026): written there as keyframes, nothing

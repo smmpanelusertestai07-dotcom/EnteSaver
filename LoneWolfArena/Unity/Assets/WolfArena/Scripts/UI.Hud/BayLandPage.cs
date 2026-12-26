@@ -13,8 +13,8 @@ namespace WolfArena.UI.Hud
 {
     public sealed class BayLandPage
     {
-        static readonly Color Ink = new Color32(0x0E, 0x23, 0x29, 255), Cream = new Color32(0xF3, 0xEB, 0xD8, 255), Teal = new Color32(0x0F, 0xA6, 0x9B, 255);
-        static readonly Color Marigold = new Color32(0xF0, 0xA2, 0x1C, 255), Quiet = new Color32(0xF3, 0xEB, 0xD8, 190), Line = new Color32(0xF3, 0xEB, 0xD8, 40);
+        static readonly Color Ink = UiKit.INK, Cream = UiKit.TEXT, Teal = UiKit.ACCENT;
+        static readonly Color Marigold = UiKit.TEXT, Quiet = UiKit.TEXT_DIM, Line = UiColor.WithAlpha(UiKit.LINE, 0.157f);
         const float DISC = 22f / 720f, TOUCH = 40f / 720f;      // half of a disc and of its touch, of the page's height
 
         readonly HUD hud;
@@ -76,12 +76,17 @@ namespace WolfArena.UI.Hud
 
         int Seconds => Mathf.Clamp(Mathf.CeilToInt((float)match.ChoiceLeft), 0, 99);
 
-        /// <summary>The map's square on a page of this size: at the left, clear of the camera's hole.</summary>
+        /// <summary>The map's square on a page of this size: at the left, clear of the camera's hole, and no larger than leaves the words
+        /// and GO their room beside it.</summary>
         public static Rect MapRect(Vector2 page)
         {
-            float side = page.y * 0.94f;
-            return new Rect((float)HudLayout.Inset.x + page.y * 0.045f, page.y * 0.03f, side, side);
+            float left = (float)HudLayout.Inset.x + page.y * EDGE;
+            float side = Mathf.Min(page.y * 0.94f, page.x - (float)HudLayout.Inset.y - left - page.y * (2f * GAP + LEAST));
+            return new Rect(left, (page.y - side) * 0.5f, side, side);
         }
+
+        // shares of the page's height: the room left of the map, on each side of what stands beside it, and the least that is wide
+        const float EDGE = 0.045f, GAP = 0.03f, LEAST = 0.26f;
 
         /// <summary>Where a landing's disc stands.</summary>
         public static Vector2 Spot(BaySpot l, Rect map) => map.center + new Vector2(l.X, l.Z) * (map.width / (2f * BayMap.HALF));
@@ -117,8 +122,8 @@ namespace WolfArena.UI.Hud
         // the room at the right of the map
         static Rect Side(Vector2 s)
         {
-            float x = MapRect(s).xMax + s.y * 0.03f;
-            return new Rect(x, 0f, s.x - (float)HudLayout.Inset.y - s.y * 0.03f - x, s.y);
+            float x = MapRect(s).xMax + s.y * GAP;
+            return new Rect(x, 0f, s.x - (float)HudLayout.Inset.y - s.y * GAP - x, s.y);
         }
 
         /// <summary>Where GO lies on a page of this size.</summary>

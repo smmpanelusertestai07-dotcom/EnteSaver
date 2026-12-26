@@ -19,15 +19,15 @@ namespace WolfArena.UI
         public const float W = LobbyToday.W, H = 60f, GAP = 10f;
         /// Its place under the TODAY card, and in its stead where there is none.
         public const float UNDER = LobbyToday.Y + LobbyToday.H + GAP, ALONE = LobbyToday.Y;
-        public const string ROOMS = "ROOMS", WITH_FRIENDS = "WITH FRIENDS", NO_CUP = "NO CUP NOW";
+        public const string ROOMS = "ROOMS", WITH_FRIENDS = "FRIENDS", NO_CUP = "NO CUP NOW", OVER = "OVER";
         /// How often it looks at what the phone knows; how often it asks for the cups, and again after no answer; how long the number of
         /// the open rooms is believed after the page that showed it was closed.
         public const int FOLLOW_MS = 500;
         public const long ASK_MS = 60000, RETRY_MS = 15000, SEEN_MS = 60000;
-        const float LEFT_W = 144f, CUT = 10f, ICON = 26f, ICON_X = 24f, WORD_X = 45f;
+        const float LEFT_W = 162f, CUT = 10f, ICON = 26f, ICON_X = 24f, WORD_X = 45f;
         const long DAY_MS = 86400000;
 
-        static readonly Color CREAM = new Color32(0xF3, 0xEB, 0xD8, 0xFF);
+        static readonly Color CREAM = UiKit.TEXT;
         static readonly Vector2[] leftEdge = { new Vector2(LEFT_W, 0f), new Vector2(CUT, 0f), new Vector2(0f, CUT), new Vector2(0f, H), new Vector2(LEFT_W, H) };
         static readonly Vector2[] rightEdge = { Vector2.zero, new Vector2(W - LEFT_W, 0f), new Vector2(W - LEFT_W, H), new Vector2(0f, H) };
 
@@ -196,7 +196,7 @@ namespace WolfArena.UI
                     next = next == null || c.Start < next.Start ? c : next;
             }
             if (mine != null)
-                return (mine.Began ? CupsRules.PhaseText(mine) : When(mine.Start, now), false);
+                return (string.Equals(mine.Phase, CupsRules.DONE, StringComparison.Ordinal) ? OVER : mine.Began ? CupsRules.PhaseText(mine) : When(mine.Start, now), false);
             if (sign)
                 return (SIGN_UP, true);
             return (next != null ? When(next.Start, now) : NO_CUP, false);
@@ -204,12 +204,11 @@ namespace WolfArena.UI
 
         static readonly string SIGN_UP = CupsRules.PhaseText(new CupCard { Phase = CupsRules.SIGN });
 
-        /// <summary>A start as short as the door is wide: "TODAY 8:00 PM", within a week "SAT 8:00 PM", else "SUN 3 JAN".</summary>
+        /// <summary>A start as short as the door is wide: "8:00 PM" today, within a week "SAT 8:00 PM", else "SUN 3 JAN".</summary>
         public static string When(long start, long now)
         {
-            string day = CupsRules.DayText(start, now);
-            if (string.Equals(day, CupsRules.DayText(now, now), StringComparison.Ordinal))
-                return day + " " + CupsRules.TimeText(start);
+            if (string.Equals(CupsRules.DayText(start, now), CupsRules.DayText(now, now), StringComparison.Ordinal))
+                return CupsRules.TimeText(start);
             string date = CupsRules.DayText(start, start + 10 * DAY_MS);        // ("SAT 26 DEC", never TOMORROW)
             return start > now && start - now < 6 * DAY_MS ? date.Substring(0, 3) + " " + CupsRules.TimeText(start) : date;
         }
@@ -220,7 +219,7 @@ namespace WolfArena.UI
         {
             HudDraw.CutPlate(ci, new Rect(0f, 0f, LEFT_W, H), CUT, A(UiKit.INK, Cups.IsPressed() ? 0.94f : 0.8f));
             ci.DrawPolyline(leftEdge, A(CREAM, 0.16f), 1f, true);
-            Words(ci, "v_trophy", UiKit.GOLD, CupsRules.TITLE, cupLine, cupLit ? UiKit.ACCENT_LINE : UiKit.TEXT);
+            Words(ci, "v_trophy", UiKit.TEXT, CupsRules.TITLE, cupLine, cupLit ? UiKit.TEXT : UiKit.TEXT_DIM);
         }
 
         void PaintRooms(ICanvas2D ci)
@@ -237,7 +236,7 @@ namespace WolfArena.UI
                 HudDraw.CutPlate(ci, new Rect(0f, 0f, W, H), CUT, plate);
                 HudDraw.CutEdge(ci, new Rect(0f, 0f, W, H), CUT, A(CREAM, 0.16f), 1.0);
             }
-            Words(ci, "v_friends", UiKit.TEXT, ROOMS, roomLine, open > 0 ? UiKit.ACCENT_LINE : A(UiKit.TEXT, 0.75f));
+            Words(ci, "v_friends", UiKit.TEXT, ROOMS, roomLine, open > 0 ? UiKit.TEXT : A(UiKit.TEXT, 0.75f));
         }
 
         static void Words(ICanvas2D ci, string icon, Color sign, string word, string line, Color col)

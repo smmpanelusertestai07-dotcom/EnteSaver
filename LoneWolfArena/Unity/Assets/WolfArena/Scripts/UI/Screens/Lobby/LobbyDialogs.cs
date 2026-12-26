@@ -225,7 +225,7 @@ namespace WolfArena.UI
             if (onClose != null)
                 close.Pressed += onClose;
             parent.Add(close);
-            var t = UiKit.Label(GStr.ToUpper(title ?? ""), 30, UiKit.TEXT, "heavy");
+            var t = UiKit.Label(GStr.ToUpper(title ?? ""), 29, UiKit.TEXT, "heavy");
             t.name = "PageTitle";
             t.style.unityTextAlign = TextAnchor.MiddleRight;
             UiKit.Anchor(t, 1f, 0f, 1f, 0f, -420f, 4f, -84f, 64f);
@@ -477,7 +477,7 @@ namespace WolfArena.UI
                 words.pickingMode = PickingMode.Ignore;
                 words.style.unityTextAlign = TextAnchor.MiddleCenter;
                 tag = new UiPanel { name = "RoomsOpen", pickingMode = PickingMode.Ignore };
-                tag.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.ACCENT, 6, 0, Color.clear, 8f));
+                tag.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiKit.TEXT, 6, 0, Color.clear, 8f));
                 tag.style.position = Position.Absolute;     // at the row's right end, growing to the left
                 tag.style.right = 12f;
                 tag.style.top = 18f;
@@ -536,7 +536,7 @@ namespace WolfArena.UI
                 bool hot = btn.IsHovered() || btn.IsPressed();
                 var sq = new Rect(ci.Size - new Vector2(44f, 44f), new Vector2(34f, 34f));
                 ci.DrawRect(sq, !hot ? UiColor.WithAlpha(UiKit.CARD, 0.92f) : UiKit.ACCENT);
-                ci.DrawRect(sq, new Color(1f, 1f, 1f, 0.3f), false, 1f);
+                ci.DrawRect(sq, UiColor.WithAlpha(UiKit.LINE, 0.3f), false, 1f);
                 HudDraw.Text(ci, "?", sq.center + new Vector2(0f, 1f), 24, hot ? UiKit.INK : UiKit.TEXT, 1, 0, "heavy");
             });
             UiKit.Anchor(b, 1f, 1f, 1f, 1f, -UiKit.TOUCH_MIN - 6f, -UiKit.TOUCH_MIN - 6f, -6f, -6f);
@@ -629,7 +629,7 @@ namespace WolfArena.UI
             UiKit.KeepClearOfCutout(holder);       // (the mode card's own place on the screen)
             var panel = new UiPanel { name = "SizeBoxPanel" };
             panel.AddThemeStyleboxOverride("panel", UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_TOP, 0.96f), 10, 1,
-                new Color(1f, 1f, 1f, 0.12f), 10f, new[] { "tl" }));
+                UiColor.WithAlpha(UiKit.LINE, 0.12f), 10f, new[] { "tl" }));
             UiLayout.SetMouseFilter(panel, UiLayout.MOUSE_FILTER_STOP);
             panel.style.position = Position.Absolute;
             panel.style.right = Length.Percent(100f - LobbyRules.FOOT_RIGHT * 100f);
@@ -710,7 +710,7 @@ namespace WolfArena.UI
                 var sz = ci.Size;
                 float a = may ? 1f : 0.5f;
                 if (btn.IsPressed())
-                    ci.DrawRect(new Rect(Vector2.zero, sz), new Color(1f, 1f, 1f, 0.08f));
+                    ci.DrawRect(new Rect(Vector2.zero, sz), UiColor.WithAlpha(UiKit.LINE, 0.08f));
                 var bx = new Rect(new Vector2(8f, sz.y * 0.5f - 12f), new Vector2(24f, 24f));
                 if (on)
                 {
@@ -718,12 +718,12 @@ namespace WolfArena.UI
                     tickPts[0] = bx.position + new Vector2(5f, 12f);
                     tickPts[1] = bx.position + new Vector2(10f, 18f);
                     tickPts[2] = bx.position + new Vector2(19f, 6f);
-                    ci.DrawPolyline(tickPts, UiColor.WithAlpha(UiKit.INK, a), 3f, true);
+                    ci.DrawPolyline(tickPts, UiColor.WithAlpha(UiKit.ON_ACCENT, a), 3f, true);
                 }
                 else
                 {
                     ci.DrawRect(bx, new Color(0f, 0f, 0f, 0.5f));
-                    ci.DrawRect(bx, new Color(1f, 1f, 1f, 0.5f * a), false, 2f);
+                    ci.DrawRect(bx, UiColor.WithAlpha(UiKit.LINE, 0.5f * a), false, 2f);
                 }
                 HudDraw.Text(ci, text, new Vector2(44f, sz.y * 0.5f), 17, UiColor.WithAlpha(UiKit.TEXT, a), 0, 0, "bold");
             });
@@ -748,7 +748,7 @@ namespace WolfArena.UI
         internal static void DrawTile(ICanvas2D ci, UiButton b, bool lit, float a)
         {
             var sz = ci.Size;
-            ci.DrawRect(new Rect(Vector2.zero, sz), b.IsPressed() ? new Color(1f, 1f, 1f, 0.12f * a) : UiColor.WithAlpha(UiKit.CARD, 0.9f * a));
+            ci.DrawRect(new Rect(Vector2.zero, sz), b.IsPressed() ? UiColor.WithAlpha(UiKit.LINE, 0.12f * a) : UiColor.WithAlpha(UiKit.CARD, 0.9f * a));
             if (lit)
             {
                 ci.DrawRect(new Rect(new Vector2(1.5f, 1.5f), sz - new Vector2(3f, 3f)), UiColor.WithAlpha(UiKit.ACCENT, a), false, 3f);
@@ -756,7 +756,7 @@ namespace WolfArena.UI
             }
             else
             {
-                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.16f * a), false, 1f);
+                ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), sz - new Vector2(1f, 1f)), UiColor.WithAlpha(UiKit.LINE, 0.16f * a), false, 1f);
             }
         }
 
@@ -772,7 +772,7 @@ namespace WolfArena.UI
             cornerTick[0] = a + new Vector2(-s * 0.16f, -s * 0.14f);
             cornerTick[1] = a;
             cornerTick[2] = a + new Vector2(s * 0.26f, -s * 0.34f);
-            ci.DrawPolyline(cornerTick, UiKit.INK, Mathf.Max(2f, s * 0.08f), true);
+            ci.DrawPolyline(cornerTick, UiKit.ON_ACCENT, Mathf.Max(2f, s * 0.08f), true);
         }
 
         /// <summary>_type_tile: "One team-type tile of the TEAM box (SizeTile_&lt;1|2|4|duel&gt;): its figure icon
@@ -823,7 +823,7 @@ namespace WolfArena.UI
                     pip[1] = c + new Vector2(5f, 0f);
                     pip[2] = c + new Vector2(0f, 5f);
                     pip[3] = c + new Vector2(-5f, 0f);
-                    ci.DrawColoredPolygon(pip, i <= idx ? UiColor.WithAlpha(UiKit.ACCENT, a) : new Color(1f, 1f, 1f, 0.22f * a));
+                    ci.DrawColoredPolygon(pip, i <= idx ? UiColor.WithAlpha(UiKit.TEXT, a) : UiColor.WithAlpha(UiKit.LINE, 0.22f * a));
                 }
             });
             b.CustomMinimumSize = new Vector2(0f, LobbyRules.LEVEL_TILE_H);
@@ -910,10 +910,10 @@ namespace WolfArena.UI
             le.AddThemeFontOverride("bold");
             le.AddThemeFontSizeOverride(26);
             var br = new[] { "br" };
-            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
+            le.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.25f), 14f, br));
+            le.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.TEXT, 14f, br));
             le.AddThemeColorOverride("font_color", UiKit.TEXT);
-            le.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            le.AddThemeColorOverride("caret_color", UiKit.TEXT);
             line.AddChild(le);
             var dice = UiKit.Button("RANDOM", 20, "light", new Vector2(150f, 56f));
             dice.name = "NameRandom";

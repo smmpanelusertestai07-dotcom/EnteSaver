@@ -25,9 +25,8 @@ scripts/hud_draw.gd 19eeff1 57124ae
   corner_brackets, band, vband, close_button, time_text) and its constants; its [text, Color] pairs are TextPart. It
   lives in WolfArena.UI: lobby.gd, lobby_dialogs.gd, mode_help.gd and settings_panel.gd draw with it too. face(kind)
   names the face and the canvas measures and draws it (ICanvas2D.StringWidth, FontAscent, FontDescent; Canvas2D
-  through Scripts/UI/Canvas/HudFonts.cs: ui.gd's kinds plus "light", LIGHT_FONT's file made into a font asset once,
-  as hud_draw.gd's static _light). Without that file the number face stands in as it is (Godot thins it with a
-  FontVariation of embolden LIGHT_EMBOLDEN, which TextCore cannot). text_parts keeps Godot's behaviour: a part
+  through Scripts/UI/Canvas/HudFonts.cs: UiFonts' kinds; "light" is the numbers' own file, there is no light cut).
+  text_parts keeps Godot's behaviour: a part
   text() draws nothing of still counts in the width but does not move the next part. Its tests, in
   Tests/UI/Canvas/HudDrawTests.cs: Goldens/Hud/hud_draw_calls.json and hud_draw_helpers.json (make_hud.gd runs
   hud_draw.gd itself), and the cases of the Godot tests that call hud_draw.gd:
@@ -153,8 +152,8 @@ scripts/hud_draw.gd 041233d 65f9cbc
   weapon_icon_name / weapon_tex cases are main's guns now: weapon_sg_lever and its pump gun fallback are gone);
   the other files make_hud.gd writes come out the same at 041233d but for their "pin".
 scripts/hud_panels.gd 041233d 65f9cbc
-  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards, the
-  resting strip, the stat panel and its chips, the countdown ring, SELECT and the close X, the watched pick) and
+  All of it: Scripts/UI.Hud/HudPanels.cs. The weapon pick (open_pick, close_pick, pick_header, the cards,
+  the countdown ring, SELECT and the close X, the watched pick) and
   the scoreboard (open_board, close_board, set_avoid, the 1 vs 1 columns, the team rows), drawn on its own Canvas2D
   over the minimap's. HUD.cs opens and ticks it (open/watch/close_weapon_pick, _process), HUD.Touch.cs gives it
   the taps first (_on_down) and sets its avoid rects (_board_avoid). The team rows read ITeamArenaView

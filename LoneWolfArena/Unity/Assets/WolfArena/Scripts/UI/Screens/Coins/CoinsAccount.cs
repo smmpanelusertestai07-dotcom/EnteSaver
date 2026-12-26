@@ -22,8 +22,8 @@ namespace WolfArena.UI
     /// </summary>
     public static class CoinsAccount
     {
-        static readonly Color RECOVERY_PLATE = new Color(0.12f, 0.09f, 0.02f, 0.92f);
-        static readonly Color CODE_BG = new Color(0f, 0f, 0f, 0.5f);
+        static readonly Color RECOVERY_PLATE = UiColor.WithAlpha(UiKit.GLASS, 0.88f);
+        static readonly Color CODE_BG = new Color(0f, 0f, 0f, 0.55f);
 
         static ServerApi Api => Services.TryGet(out ServerApi api) ? api : null;
 
@@ -73,7 +73,7 @@ namespace WolfArena.UI
             rrow.AddChild(restore);
             if (restore.Disabled)
             {
-                Label wait = UiKit.Label(CoinsTexts.RestoreWaitText(api), 15, UiKit.ACCENT, "bold");
+                Label wait = UiKit.Label(CoinsTexts.RestoreWaitText(api), 15, UiKit.TEXT, "bold");
                 wait.name = "CoinsRestoreWait";
                 wait.style.whiteSpace = WhiteSpace.Normal;
                 col.AddChild(wait);
@@ -99,7 +99,7 @@ namespace WolfArena.UI
         internal static UiPanel RecoveryBox(IPopupFrame frame, ServerApi api, string code, Action saved, Action not)
         {
             var box = new UiPanel { name = "CoinsRecovery" };
-            box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(RECOVERY_PLATE, 8, 2, UiKit.ACCENT, 14f, CoinsPage.BR));
+            box.AddThemeStyleboxOverride("panel", UiKit.Chamfer(RECOVERY_PLATE, 8, 2, UiColor.WithAlpha(UiKit.LINE, 0.34f), 14f, CoinsPage.BR));
             var bv = new UiBox(true);
             bv.Separation = 6;
             box.AddChild(bv);
@@ -110,7 +110,7 @@ namespace WolfArena.UI
             cv.Separation = 0;
             UiLayout.SetSizeFlagsHorizontal(cv, UiLayout.SIZE_EXPAND_FILL);
             top.AddChild(cv);
-            cv.AddChild(UiKit.Label("RECOVERY CODE", 15, UiKit.ACCENT, "heavy"));
+            cv.AddChild(UiKit.Label("RECOVERY CODE", 15, UiKit.TEXT, "heavy"));
             Label cl = UiKit.Label(code, 30, UiKit.TEXT, "number");
             cl.name = "CoinsRecoveryCode";
             cv.AddChild(cl);
@@ -139,7 +139,7 @@ namespace WolfArena.UI
         internal static UiBox NewCodeRow(IPopupFrame frame, ServerApi api, Action back = null)
         {
             string text = api.NewCodeLine();
-            UiBox row = LineRow(text, text == NewRecoveryCode.LINE ? UiKit.TEXT_DIM : UiKit.ACCENT, out Label line);
+            UiBox row = LineRow(text, text == NewRecoveryCode.LINE ? UiKit.TEXT_DIM : UiKit.TEXT, out Label line);
             row.name = "CoinsNewCodeRow";
             line.name = "CoinsNewCodeLine";
             if (api.NewCodeOff)
@@ -167,7 +167,7 @@ namespace WolfArena.UI
             t.style.whiteSpace = WhiteSpace.Normal;
             UiLayout.SetCustomMinimumSize(t, new Vector2(600f, 0f));
             v.AddChild(t);
-            Label note = UiKit.Label("", 17, UiKit.ACCENT, "bold");
+            Label note = UiKit.Label("", 17, UiKit.TEXT, "bold");
             note.name = "NewCodeNote";
             note.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(note);
@@ -268,11 +268,11 @@ namespace WolfArena.UI
             le.AddThemeStyleboxOverride("normal", UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f));
             StyleBoxFlat fs = UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f);
             fs.BorderWidthBottom = 2;
-            fs.BorderColor = UiKit.ACCENT;
+            fs.BorderColor = UiKit.TEXT;
             le.AddThemeStyleboxOverride("focus", fs);
             le.AddThemeStyleboxOverride("read_only", UiKit.Box(CODE_BG, 0, 0, Color.clear, 12f));   // (RESTORING...: the same box, the code greyed)
             v.AddChild(le);
-            Label note = UiKit.Label("", 17, UiKit.ACCENT, "bold");
+            Label note = UiKit.Label("", 17, UiKit.TEXT, "bold");
             note.name = "RestoreNote";
             note.style.whiteSpace = WhiteSpace.Normal;
             v.AddChild(note);

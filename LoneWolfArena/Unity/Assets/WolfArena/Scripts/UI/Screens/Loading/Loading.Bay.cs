@@ -55,7 +55,7 @@ namespace WolfArena.UI
             public const int NEXT = 8;
 
             /// <summary>The canals between the places, a dry place, and the sign of the next one (the big map's own: BayMapPage).</summary>
-            public static readonly Color CANAL = new Color32(0x3C, 0x38, 0x28, 0xFF), DRY = new Color32(0x4E, 0x5E, 0x50, 0xFF), WARNED = UiKit.GOLD;
+            public static readonly Color CANAL = UiKit.INK, DRY = UiColor.WithAlpha(UiKit.LINE, 0.2f), WARNED = UiKit.TEXT;
 
             // houses of a dry place, in shares of it
             static readonly Rect[] Houses = { new Rect(0.14f, 0.16f, 0.3f, 0.22f), new Rect(0.58f, 0.2f, 0.24f, 0.34f), new Rect(0.2f, 0.6f, 0.44f, 0.2f) };
@@ -83,7 +83,7 @@ namespace WolfArena.UI
                     for (int k = 0; under && k < 4; k++)
                     {
                         UiKit.WavePoints(wave, p.x, p.xMax, p.y + p.height * (k + 0.5f) / 4f, 2.5, p.width * 0.5f, (i + k) * 0.37);
-                        ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.TEXT, 0.3f), 1.5f, true);
+                        ci.DrawPolyline(wave, UiColor.WithAlpha(UiKit.LINE, 0.2f), 1.5f, true);
                     }
                 }
                 ci.DrawRect(PlaceOf(r, NEXT), WARNED, false, 4f);

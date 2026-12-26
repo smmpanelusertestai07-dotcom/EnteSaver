@@ -1,7 +1,7 @@
 // The place near him (Unity's own: the ground behind the Godot game's hero is bare for 17 m): an open container on his right hand
-// with its lamp on, two crates and a drum in it, and a crate with two drums on the other side. The lamp is no lamp of the engine's:
+// with a lamp in it, two crates and a drum in it, and a crate with two drums on the other side. The lamp is no lamp of the engine's:
 // what it gives is worked out once, when the stage is built, and lies on the walls and the goods as colours that are added to
-// them; so it costs a phone nothing but its five draws. Gone with a friend beside him and under WARDROBE, as the empty places are.
+// them; so it costs a phone nothing but its four draws. Gone with a friend beside him and under WARDROBE, as the empty places are.
 // Tests: Tests/App/LobbyStageNearTests.cs.
 using System;
 using System.Collections.Generic;
@@ -15,10 +15,10 @@ namespace WolfArena.App
     public sealed partial class LobbyStage
     {
         /// <summary>The open container (container_open.glb): its place (Godot's space), its turn in degrees (its open end looks at the
-        /// camera, 20 degrees inward) and its paint, a warm clay.</summary>
+        /// camera, 20 degrees inward) and its paint, a warm white.</summary>
         public static readonly Vector3 NEAR_AT = new Vector3(-5.5f, 0f, -8.4f);
         public const float NEAR_YAW = -70f;
-        public static readonly Color NEAR_PAINT = new Color(0.88f, 0.62f, 0.44f);
+        public static readonly Color NEAR_PAINT = new Color(0.93f, 0.91f, 0.86f);
 
         /// <summary>The goods: the prop, its place (in the container's own space the first three, on the ground in Godot's the others)
         /// and its turn.</summary>
@@ -29,21 +29,17 @@ namespace WolfArena.App
             ("crate", new Vector3(6.1f, 0f, -7f), 14f, false), ("barrel", new Vector3(5f, 0f, -6.9f), 0f, false), ("barrel", new Vector3(5.35f, 0f, -6.2f), 0f, false),
         };
 
-        /// <summary>What the goods are made of: a crate's boards and its frame, a drum, and the containers' steel and seals.</summary>
-        public static readonly Color NEAR_BOARDS = new Color(0.87f, 0.62f, 0.38f), NEAR_FRAME = new Color(0.68f, 0.47f, 0.28f),
-            NEAR_DRUM = new Color(0.20f, 0.52f, 0.62f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
+        /// <summary>What the goods are made of: a crate's boards and its frame, a drum (blue in the yard, brick red under the
+        /// lamp, whose warm light a blue one would swallow), and the containers' steel and seals.</summary>
+        public static readonly Color NEAR_BOARDS = new Color(0.93f, 0.66f, 0.40f), NEAR_FRAME = new Color(0.76f, 0.52f, 0.30f),
+            NEAR_DRUM = new Color(0.16f, 0.50f, 0.80f), NEAR_DRUM_INSIDE = new Color(0.80f, 0.38f, 0.28f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
 
         /// <summary>The lamp under the container's roof: its colour, how strong it is, and where it hangs (the container's own space): a
         /// tube along its middle, for its light four points of it.</summary>
-        public static readonly Color NEAR_LAMP = new Color(1f, 0xC2 / 255f, 0x7A / 255f), NEAR_TUBE = new Color(1f, 0.94f, 0.80f);
-        public const float NEAR_LAMP_ENERGY = 2.1f, NEAR_LAMP_Y = 2.36f;
+        public static readonly Color NEAR_LAMP = new Color(1f, 0.86f, 0.66f), NEAR_TUBE = new Color(1f, 0.94f, 0.80f);
+        public const float NEAR_LAMP_ENERGY = 0.8f, NEAR_LAMP_Y = 2.36f;
         static readonly float[] NEAR_LAMP_X = { -1.6f, -0.6f, 0.4f, 1.4f };
         public static readonly Vector3 NEAR_TUBE_AT = new Vector3(0.2f, 2.38f, 0f), NEAR_TUBE_SIZE = new Vector3(1.4f, 0.07f, 0.16f);
-
-        /// <summary>The warm air before its open end (its size) and its light on the wet ground, which runs toward the camera (its width
-        /// and length).</summary>
-        public static readonly Vector2 NEAR_GLOW = new Vector2(5.4f, 4.4f), NEAR_STREAK = new Vector2(3.2f, 6.4f);
-        public static readonly Color NEAR_GLOW_COLOR = new Color(1f, 0.70f, 0.40f, 0.30f), NEAR_STREAK_COLOR = new Color(1f, 0.66f, 0.36f, 0.55f);
 
         // the room in the container (its own space): from its closed end to its open one, half its width, its floor and its roof
         const float INSIDE_BACK = -2.96f, INSIDE_FRONT = 3.03f, INSIDE_HALF = 1.15f, INSIDE_FLOOR = 0.12f, INSIDE_ROOF = 2.47f;
@@ -116,7 +112,7 @@ namespace WolfArena.App
                 for (int k = 0; prop.mesh != null && k < prop.names.Length; k++)
                 {
                     string of = GStr.ToLower(prop.names[k]);
-                    Color c = of == "wood" ? NEAR_BOARDS : of == "wooddark" ? NEAR_FRAME : of == "paint" ? NEAR_DRUM : NEAR_STEEL;
+                    Color c = of == "wood" ? NEAR_BOARDS : of == "wooddark" ? NEAR_FRAME : of == "paint" ? (g.inside ? NEAR_DRUM_INSIDE : NEAR_DRUM) : NEAR_STEEL;
                     goods.Add(prop.mesh, k, at, c);
                     if (g.inside)
                         LightGoods(light, prop.mesh, k, stands, Placed(g.at, g.yaw), c);
@@ -131,7 +127,6 @@ namespace WolfArena.App
             made.Add(own);
             Part("NearGoods", Near.transform, FlatMesh("NearGoods", goods.V, goods.N, goods.Uv, goods.C, goods.T), own, Vector3.zero, Vector3.one);
             Part("NearLight", Near.transform, FlatMesh("NearLight", light.V, light.N, light.Uv, light.C, light.T), Added("NearLight", null), Vector3.zero, Vector3.one);
-            BuildNearGlow(stands);
             BuildNearShadows();
         }
 
@@ -265,29 +260,6 @@ namespace WolfArena.App
                     P(v - u);
                     AddQuad(into.T, into.V, k, stands.MultiplyVector(n));
                 }
-        }
-
-        void BuildNearGlow(Matrix4x4 stands)
-        {
-            Texture2D glow = Tex("glow");
-            if (glow == null)
-                return;
-            var p = new Pile();
-            void Lay(Vector3 middle, Vector3 u, Vector3 v, Vector3 faces, Color c)
-            {
-                int k = p.Point(middle - u - v, faces, new Vector2(0f, 0f), c);
-                p.Point(middle + u - v, faces, new Vector2(1f, 0f), c);
-                p.Point(middle + u + v, faces, new Vector2(1f, 1f), c);
-                p.Point(middle - u + v, faces, new Vector2(0f, 1f), c);
-                AddQuad(p.T, p.V, k, faces);
-            }
-            Lay(stands.MultiplyPoint3x4(new Vector3(2.2f, 1.5f, 0f)), Vector3.right * NEAR_GLOW.x * 0.5f, Vector3.up * NEAR_GLOW.y * 0.5f, Vector3.back, NEAR_GLOW_COLOR);
-            // (toward the camera's own foot, as the lamp's in the yard)
-            Vector3 foot = stands.MultiplyPoint3x4(new Vector3(3.1f, 0f, 0f)), way = GodotVec.ToUnity(new Vector3(0f, 0f, CAM_DIST)) - foot;
-            foot.y = way.y = 0f;
-            way.Normalize();
-            Lay(foot + way * 1.5f + new Vector3(0f, 0.018f, 0f), Vector3.Cross(Vector3.up, way) * NEAR_STREAK.x * 0.5f, way * NEAR_STREAK.y * 0.5f, Vector3.up, NEAR_STREAK_COLOR);
-            Part("NearGlow", Near.transform, FlatMesh("NearGlow", p.V, p.N, p.Uv, p.C, p.T), Added("NearGlow", glow), Vector3.zero, Vector3.one);
         }
 
         // the soft shadow under all of it, as under the stacks

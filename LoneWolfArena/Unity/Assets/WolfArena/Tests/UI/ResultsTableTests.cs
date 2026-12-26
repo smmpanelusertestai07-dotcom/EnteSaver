@@ -1,6 +1,7 @@
 // results_screen.gd's SCOREBOARD (_column_head, _stat_row, _team_cells), laid out in a panel: every number stands under
 // its heading, whatever the names and the numbers of its row are.
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -258,15 +259,20 @@ namespace WolfArena.UI.Tests
                 });
             var s = Scoreboard(Result(true, size), width, rows, WIDEST);
             Assert.That(s.Q("TeamTables").layout.width, Is.EqualTo(1120f), "_layout_table");
-            // a table 550 wide, 4 px margins: the name keeps its width (its 2.3 shares are less), then five numbers share the rest
+            // a table 550 wide, 4 px margins: the name keeps its width, each of the five columns is as wide as its heading or its longest
+            // number (whatever the letters are), and what is left over they share alike. (Fixed shares, as before, cut a longer word.)
             const float NAME = ResultsScreen.TEAM_NAME_W;
-            float[] shares = { 0.9f, 1f, 1f, 1f, 1.2f };
-            float one = (550f - 8f - NAME) / 5.1f, from = 4f + NAME;
+            var words = new float[5];
+            for (int i = 0; i < 5; i++)
+                s.Q("TeamTables").Query<Label>("Value_" + i).ForEach(l => words[i] = Mathf.Max(words[i], Mathf.Ceil(WordWidth(l)) + ResultsScreen.TEAM_WORDS_APART));
+            float over = 550f - 8f - NAME - words.Sum(), from = 4f + NAME;
+            Assert.That(over, Is.GreaterThanOrEqualTo(0f), "there is room for the name and every word");
             var want = new float[5];
             for (int i = 0; i < 5; i++)
             {
-                want[i] = from + one * shares[i] * 0.5f;
-                from += one * shares[i];
+                float wide = words[i] + over / 5f;
+                want[i] = from + wide * 0.5f;
+                from += wide;
             }
             int checkedRows = 0;
             for (int side = 0; side < 2; side++)
@@ -274,7 +280,8 @@ namespace WolfArena.UI.Tests
                 var table = s.Q("TeamTable_" + side);
                 float x0 = table.worldBound.xMin;
                 var heading = Middles(s.Q("TeamHeader_" + side)[0], x0);
-                AssertUnder(want, heading, "the heading of team " + side, ROUNDED);
+                AssertUnder(want, heading, "the heading of team " + side + ", words of " + string.Join(" ", words) + ", columns of "
+                    + string.Join(" ", s.Q("TeamHeader_" + side).Query<Label>().ToList().Select(l => l.layout.width)), ROUNDED);
                 s.Q("TeamHeader_" + side).Query<Label>().ForEach(l =>
                     Assert.That(WordWidth(l), Is.LessThanOrEqualTo(l.layout.width + 0.5f), l.text + " fits its column"));
                 for (int i = 0; i < rows.Count; i++)

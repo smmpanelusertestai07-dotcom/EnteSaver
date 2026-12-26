@@ -28,8 +28,8 @@ namespace WolfArena.UI
             var r = new Rect(Vector2.zero, ci.Size);
             RoomsScreen.DrawMap(ci, pic, r);
             if (!chosen || held)
-                ci.DrawRect(r, new Color(0f, 0f, 0f, held ? 0.45f : 0.3f));
-            ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), new Color(0f, 0f, 0f, 0.62f));
+                ci.DrawRect(r, new Color(0f, 0f, 0f, held ? 0.72f : 0.3f));
+            ci.DrawRect(new Rect(0f, r.yMax - 24f, r.width, 24f), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             HudDraw.Text(ci, Name(map), new Vector2(r.center.x, r.yMax - 12f), 17, chosen ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 0, "heavy");
             if (chosen)
             {
@@ -38,7 +38,7 @@ namespace WolfArena.UI
             }
             else
             {
-                ci.DrawRect(new Rect(0.5f, 0.5f, r.width - 1f, r.height - 1f), new Color(1f, 1f, 1f, 0.28f), false, 1f);
+                ci.DrawRect(new Rect(0.5f, 0.5f, r.width - 1f, r.height - 1f), UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1f);
             }
         }
     }

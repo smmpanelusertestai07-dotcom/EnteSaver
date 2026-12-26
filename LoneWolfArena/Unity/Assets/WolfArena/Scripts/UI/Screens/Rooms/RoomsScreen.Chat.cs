@@ -20,7 +20,7 @@ namespace WolfArena.UI
     public sealed partial class RoomsScreen
     {
         const int CHAT_LINES = 6;
-        static readonly Color HOST_ORANGE = new Color(0.96f, 0.52f, 0.2f);
+        static readonly Color HOST_ORANGE = UiKit.TEXT;
 
         UiScroll cScroll;               // the box's parts (null: no room page is built)
         UiBox cLines;
@@ -48,7 +48,7 @@ namespace WolfArena.UI
             cLines.RegisterCallback<GeometryChangedEvent>(_ => ChatLaidOut());
             cScroll.Add(cLines);
             UiKit.DragScroll(cScroll, cLines);
-            cNone = UiKit.Label("NO MESSAGES YET", 17, new Color(1f, 1f, 1f, 0.35f), "bold");
+            cNone = UiKit.Label("NO MESSAGES YET", 17, UiKit.TEXT_DIM, "bold");
             cNone.name = "RoomChatNone";
             cLines.AddChild(cNone);
             cReply = DrawnButton("RoomChat", new Vector2(0f, UiKit.TOUCH_MIN), DrawReply, -4.0);
@@ -201,11 +201,11 @@ namespace WolfArena.UI
         static void DrawReply(ICanvas2D ci, bool pressed)
         {
             Vector2 s = ci.Size;
-            ci.DrawRect(new Rect(0f, 0f, s.x, 1f), new Color(1f, 1f, 1f, 0.1f));
+            ci.DrawRect(new Rect(0f, 0f, s.x, 1f), UiColor.WithAlpha(UiKit.LINE, 0.13f));
             if (pressed)
-                ci.DrawRect(new Rect(Vector2.zero, s), new Color(1f, 1f, 1f, 0.08f));
+                ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.LINE, 0.08f));
             DrawBubble(ci, new Vector2(30f, s.y * 0.5f), UiKit.TEXT);
-            ci.DrawRect(new Rect(56f, s.y * 0.5f - 12f, 3f, 24f), UiKit.ACCENT);
+            ci.DrawRect(new Rect(56f, s.y * 0.5f - 12f, 3f, 24f), UiColor.WithAlpha(UiKit.LINE, 0.34f));
             HudDraw.Text(ci, "TAP TO REPLY", new Vector2((s.x + 60f) * 0.5f, s.y * 0.5f), 17, UiKit.TEXT_DIM, 1, 0, "bold");
         }
 

@@ -38,7 +38,7 @@ namespace WolfArena.Core.Rules.Tests
             Assert.That(LineupRules.HERO_RING, Is.EqualTo(LineupRules.MATE_COLORS[0]));
             Assert.That(LineupRules.MEMBER_COLORS.ToArray(), Is.EqualTo(LineupRules.MATE_COLORS.Skip(1).ToArray()), "one for each spot beside him");
             Assert.That(LineupRules.MEMBER_COLORS, Has.Count.EqualTo(LineupRules.SPOTS));
-            Assert.That(Hex(LineupRules.CROWN), Is.EqualTo("3FE0C5"), "the leader's crown: our light teal, no gold");
+            Assert.That(Hex(LineupRules.CROWN), Is.EqualTo("FFFFFF"), "the leader's crown: white, no teal and no gold");
         }
 
         [Test]

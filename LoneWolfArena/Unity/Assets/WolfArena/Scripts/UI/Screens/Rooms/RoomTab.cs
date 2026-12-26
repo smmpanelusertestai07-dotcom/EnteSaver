@@ -37,7 +37,7 @@ namespace WolfArena.UI
             AddThemeFontSizeOverride(22);
             foreach (string st in FONT_STATES)
                 AddThemeColorOverride(st, SearchTab.INK_DARK);
-            StyleBox plate = UiKit.Chamfer(UiKit.ACCENT, 14, 2, UiKit.ACCENT_EDGE, 10f, new[] { "bl", "br" });
+            StyleBox plate = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.76f), 14, 2, UiKit.ACCENT_EDGE, 10f, new[] { "bl", "br" });
             foreach (string st in PLATE_STATES)
                 AddThemeStyleboxOverride(st, plate);
             Pressed += () =>

@@ -57,7 +57,7 @@ namespace WolfArena.UI
             row.AddChild(wheel);
             var words = new UiBox(true) { Separation = 8, Alignment = UiBox.AlignmentMode.Center };
             UiLayout.SetSizeFlagsHorizontal(words, UiLayout.SIZE_EXPAND_FILL);
-            shownName = UiKit.Label("", 26, UiKit.ACCENT_LINE, "heavy");
+            shownName = UiKit.Label("", 26, UiKit.TEXT, "heavy");
             shownName.name = "EmoteShown";
             words.AddChild(shownName);
             afterWin = lobby.DrawnButton("EmoteAfterWin", (ci, b) => DrawAfterWin(ci, b.IsPressed(), ForAWin(Shown)));
@@ -106,7 +106,7 @@ namespace WolfArena.UI
         {
             Vector2 s = ci.Size;
             if (down)
-                ci.DrawRect(new Rect(Vector2.zero, s), new Color(1f, 1f, 1f, 0.08f));
+                ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.LINE, 0.08f));
             var box = new Rect(0f, s.y * 0.5f - 12f, 24f, 24f);
             if (on)
             {
@@ -114,12 +114,12 @@ namespace WolfArena.UI
                 tick[0] = box.position + new Vector2(5f, 12f);
                 tick[1] = box.position + new Vector2(10f, 18f);
                 tick[2] = box.position + new Vector2(19f, 6f);
-                ci.DrawPolyline(tick, UiKit.INK, 3f, true);
+                ci.DrawPolyline(tick, UiKit.ON_ACCENT, 3f, true);
             }
             else
             {
                 ci.DrawRect(box, new Color(0f, 0f, 0f, 0.5f));
-                ci.DrawRect(box, new Color(1f, 1f, 1f, 0.5f), false, 2f);
+                ci.DrawRect(box, UiColor.WithAlpha(UiKit.LINE, 0.5f), false, 2f);
             }
             HudDraw.Text(ci, AFTER_WIN, new Vector2(36f, s.y * 0.5f), 17, UiKit.TEXT, 0, 0, "bold");
         }
@@ -139,12 +139,12 @@ namespace WolfArena.UI
         public static void DrawTile(ICanvas2D ci, int e, bool shown)
         {
             Vector2 s = ci.Size;
-            ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiKit.CARD : WardrobeRules.ITEM_BG);
+            ci.DrawColoredPolygon(UiKit.ChamferPoints(new Rect(Vector2.zero, s), 10f, BR), shown ? UiColor.WithAlpha(UiKit.LINE, 0.13f) : WardrobeRules.ITEM_BG);
             HudDraw.Icon(ci, EmoteWheelDraw.Picture(e), s * 0.5f, new Vector2(s.y * 0.8f, s.y * 0.8f), UiKit.TEXT);
             if (shown)
                 ci.DrawRect(new Rect(1.5f, 1.5f, s.x - 3f, s.y - 3f), UiKit.ACCENT, false, 3f);
             else
-                ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), new Color(1f, 1f, 1f, 0.1f), false, 1f);
+                ci.DrawRect(new Rect(0.5f, 0.5f, s.x - 1f, s.y - 1f), UiColor.WithAlpha(UiKit.LINE, 0.1f), false, 1f);
         }
 
         /// The shown emote goes into place `field`.

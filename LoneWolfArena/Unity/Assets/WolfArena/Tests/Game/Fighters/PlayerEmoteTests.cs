@@ -295,6 +295,13 @@ namespace WolfArena.Game.Tests
         public void WithAWallBeforeHimTheViewStaysBehindTheWinner()
         {
             world.AddBox(new GVec3(0f, 1.5f, -1.3f), new GVec3(3f, 1.5f, 0.2f), 0f);
+            // (the same wall for the view, which feels for its room in the engine's own world)
+            var wall = new GameObject("wall");
+            wall.transform.SetParent(parent.transform, false);
+            wall.layer = Layers.World;
+            wall.transform.position = new Vector3(0f, 1.5f, 1.3f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(6f, 3f, 0.4f);
+            Physics.SyncTransforms();
             player.Win(Emotes.Dhol);
             Go(2.0);
             Assert.That(player.Emote, Is.EqualTo(Emotes.Dhol), "he makes it all the same");

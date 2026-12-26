@@ -7,6 +7,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 using WolfArena.Core;
+using WolfArena.Core.Rules.Combat;
 using WolfArena.Save;
 
 namespace WolfArena.UI
@@ -14,7 +15,7 @@ namespace WolfArena.UI
     /// <summary>
     /// mode_help.gd, class ModeHelp (a VBoxContainer): "The short picture help of a mode (the "?" on its SELECT MODE card
     /// opens it in a popup: LobbyDialogs.mode_help): a few pages, each a picture we draw ourselves from the game's own
-    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with the ROUNDS strip and the rest,
+    /// shapes and icons (the two fighters and the score to 5, the shared gun pick with the chosen gun and a resting one,
     /// the two-stage clock and the closing zone, the kit with SWITCH, LONE WOLF's team types as the TEAM box's tiles,
     /// the bot levels and the dummy) over a title and one or two lines of text. The page dots under it show where the
     /// reader is; the arrows either side (HelpPrev, HelpNext), a swipe across the picture, or a tap on a dot turns the
@@ -44,14 +45,14 @@ namespace WolfArena.UI
                 ["lonewolf"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("duel", "ONE ON ONE", "You against another player on CARGO CAGE. Knock them out and the round is yours; whoever takes 5 rounds first wins the match."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one of you picks the gun you both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("types", "SOLO, DUEL, DUO, SQUAD", "SOLO: a random player. DUEL: 1 VS 1 with the friend in your team. DUO and SQUAD: your team against real players. Pick one on the mode card's team icon."),
                 }),
                 ["training"] = Array.AsReadOnly(new[]
                 {
                     new HelpPage("bot", "PRACTISE YOUR WAY", "Fight a bot at EASY, NORMAL or HARD, round by round as online; DUO and SQUAD put bot teammates beside you. TRAINING on the mode page: the dummy, nothing counted."),
-                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns: the ROUNDS strip shows whose pick it is. A gun picked rests for the next 4 rounds."),
+                    new HelpPage("pick", "ONE GUN FOR BOTH", "Every 2 rounds one side picks the gun both fight with, taking turns. A gun picked rests for the next 4 rounds."),
                     new HelpPage("clock", "TWO STAGES, ONE FLOOD", "A round runs 20 s, then 90 s more (2 minutes in SQUAD) while the flood closes in. Stay on dry ground: in the water you lose HP, faster the longer you stay; at time-out the higher HP wins."),
                     new HelpPage("kit", "YOUR KIT", "Every round: the gun picked, the WREN 9 sidearm and your fists. SWITCH beside RELOAD goes from gun to sidearm and back; a tap on a slot of the weapon panel draws that one."),
                 }),
@@ -128,7 +129,7 @@ namespace WolfArena.UI
             row.AddChild(picture);
             next = Arrow("HelpNext", true);
             row.AddChild(next);
-            title = UiKit.Label("", 24, UiKit.ACCENT, "heavy");
+            title = UiKit.Label("", 24, UiKit.TEXT, "heavy");
             title.name = "HelpTitle";
             title.style.unityTextAlign = TextAnchor.UpperCenter;     // HORIZONTAL_ALIGNMENT_CENTER
             AddChild(title);
@@ -248,7 +249,7 @@ namespace WolfArena.UI
             if (lit)
                 ci.DrawRect(new Rect(c - new Vector2(11f, 4f), new Vector2(22f, 8f)), UiKit.ACCENT);
             else
-                ci.DrawCircle(c, 4.5f, new Color(1f, 1f, 1f, 0.4f), true, -1f, true);
+                ci.DrawCircle(c, 4.5f, UiColor.WithAlpha(UiKit.LINE, 0.34f), true, -1f, true);
         }
 
         static readonly Vector2[] arrow3 = new Vector2[3];
@@ -259,13 +260,13 @@ namespace WolfArena.UI
         {
             Vector2 c = size * 0.5f;
             double a = disabled ? 0.18 : (hot ? 1.0 : 0.8);
-            ci.DrawCircle(c, 24f, new Color(0f, 0f, 0f, (float)(0.5 * a)), true, -1f, true);
-            ci.DrawCircle(c, 24f, new Color(1f, 1f, 1f, (float)(0.3 * a)), false, 1.5f, true);
+            ci.DrawCircle(c, 24f, new Color(0f, 0f, 0f, (float)(0.55f * a)), true, -1f, true);
+            ci.DrawCircle(c, 24f, UiColor.WithAlpha(UiKit.LINE, (float)(0.18f * a)), false, 1.5f, true);
             double s = right ? 1.0 : -1.0;
             arrow3[0] = c + V(-5 * s, -10);
             arrow3[1] = c + V(5 * s, 0);
             arrow3[2] = c + V(-5 * s, 10);
-            ci.DrawPolyline(arrow3, UiColor.WithAlpha(UiKit.ACCENT, (float)a), 3.5f, true);
+            ci.DrawPolyline(arrow3, UiColor.WithAlpha(UiKit.LINE, 0.34f * ((float)a)), 3.5f, true);
         }
 
         // ------------------------------------------------------------------ the pictures
@@ -280,11 +281,11 @@ namespace WolfArena.UI
         public static void DrawPicture(ICanvas2D ci, Vector2 s, string kind)
         {
             double sx = s.x, sy = s.y;
-            ci.DrawRect(new Rect(Vector2.zero, s), new Color(0.06f, 0.065f, 0.075f, 0.96f));
+            ci.DrawRect(new Rect(Vector2.zero, s), UiColor.WithAlpha(UiKit.INK, 0.96f));
             for (int i = 1; i < 12; i++)                // the arena floor's slab joints
-                ci.DrawLine(V(sx * i / 12.0, 0), V(sx * i / 12.0, sy), new Color(1f, 1f, 1f, 0.035f), 1f);
+                ci.DrawLine(V(sx * i / 12.0, 0), V(sx * i / 12.0, sy), UiColor.WithAlpha(UiKit.LINE, 0.09f), 1f);
             for (int i = 1; i < 5; i++)
-                ci.DrawLine(V(0, sy * i / 5.0), V(sx, sy * i / 5.0), new Color(1f, 1f, 1f, 0.035f), 1f);
+                ci.DrawLine(V(0, sy * i / 5.0), V(sx, sy * i / 5.0), UiColor.WithAlpha(UiKit.LINE, 0.09f), 1f);
             HudQuestion.DrawHazard(ci, new Rect(0f, (float)(sy - 8), s.x, 8f), 8f);
             switch (kind)
             {
@@ -295,7 +296,7 @@ namespace WolfArena.UI
                 case "bot": PicBot(ci, s); break;
                 case "kit": PicKit(ci, s); break;
             }
-            ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), new Color(1f, 1f, 1f, 0.16f), false, 1f);
+            ci.DrawRect(new Rect(new Vector2(0.5f, 0.5f), s - new Vector2(1f, 1f)), UiColor.WithAlpha(UiKit.LINE, 0.18f), false, 1f);
         }
 
         /// <summary>mode_help.gd _fighter: "A fighter seen from the front in our flat style: head, shoulders, body, legs;
@@ -316,7 +317,7 @@ namespace WolfArena.UI
             {
                 Vector2 sh = foot + V(w * 0.4 * face, -h * 0.7);
                 ci.DrawLine(sh, sh + V(w * 0.75 * face, h * 0.06), dark, (float)(h * 0.07));
-                ci.DrawLine(sh + V(w * 0.5 * face, h * 0.02), sh + V(w * 1.15 * face, h * 0.02), new Color(0.12f, 0.12f, 0.13f), (float)(h * 0.06));
+                ci.DrawLine(sh + V(w * 0.5 * face, h * 0.02), sh + V(w * 1.15 * face, h * 0.02), UiKit.INK, (float)(h * 0.06));
             }
         }
 
@@ -327,54 +328,51 @@ namespace WolfArena.UI
         {
             double sx = s.x, sy = s.y;
             double g = sy * 0.88;
-            Fighter(ci, V(sx * 0.3, g), sy * 0.56, HudDraw.BLUE, 1);
-            Fighter(ci, V(sx * 0.7, g), sy * 0.56, HudDraw.ORANGE, -1);
-            HudDraw.Text(ci, "VS", V(sx * 0.5, g - sy * 0.3), (int)(sy * 0.14), UiKit.ACCENT, 1, 4, "heavy");
+            Fighter(ci, V(sx * 0.3, g), sy * 0.56, UiKit.OURS, 1);
+            Fighter(ci, V(sx * 0.7, g), sy * 0.56, UiKit.THEIRS, -1);
+            HudDraw.Text(ci, "VS", V(sx * 0.5, g - sy * 0.3), (int)(sy * 0.14), UiKit.TEXT, 1, 4, "heavy");
             // The score strip: 3 rounds to 4, first to 5.
             HudDraw.StripPicture(ci, new Rect(V(sx * 0.5 - 180.0, sy * 0.05), new Vector2(360f, 52f)), "1:05", 3, 4, GameState.ROUNDS_TO_WIN);
             HudDraw.Text(ci, FIRST_TO, V(sx * 0.5, sy * 0.05 + 70.0), 16, UiKit.TEXT, 1, 2, "bold");
-            HudDraw.Text(ci, "YOU", V(sx * 0.3, g + 0.0 - sy * 0.62), 16, UiColor.Lightened(HudDraw.BLUE, 0.3f), 1, 2, "heavy");
-            HudDraw.Text(ci, "THEM", V(sx * 0.7, g - sy * 0.62), 16, UiColor.Lightened(HudDraw.ORANGE, 0.2f), 1, 2, "heavy");
+            HudDraw.Text(ci, "YOU", V(sx * 0.3, g + 0.0 - sy * 0.62), 16, UiColor.Lightened(UiKit.OURS, 0.3f), 1, 2, "heavy");
+            HudDraw.Text(ci, "THEM", V(sx * 0.7, g - sy * 0.62), 16, UiColor.Lightened(UiKit.THEIRS, 0.2f), 1, 2, "heavy");
         }
 
-        static readonly string[] PICK_ICONS = { "weapon_ar", "weapon_smg", "weapon_sg", "weapon_sniper" };
+        static readonly string[] PICK_GUNS = { "ar", "smg", "sg", "sniper" };
 
-        // mode_help.gd _pic_pick
+        // mode_help.gd _pic_pick's place, with the gun pick as it is in the match (Unity: HudPanels.DrawCard): the guns with their
+        // names, the chosen one in teal with its tick, a resting one dim with its word.
         static void PicPick(ICanvas2D ci, Vector2 s)
         {
             double sx = s.x, sy = s.y;
-            // The ROUNDS strip: pairs of rounds, blue yours, orange theirs, the current pair ringed.
-            HudDraw.Text(ci, "ROUNDS", V(sx * 0.12, sy * 0.14), 16, UiKit.TEXT_DIM, 1, 0, "bold");
-            for (int i = 0; i < 9; i++)
-            {
-                Vector2 c = V(sx * 0.22 + i * 46.0, sy * 0.14);
-                bool mine = (i / 2) % 2 == 0;
-                ci.DrawCircle(c, 15f, mine ? HudDraw.BLUE : HudDraw.ORANGE, true, -1f, true);
-                HudDraw.Text(ci, NUMBERS[i + 1], c, 15, Color.white, 1, 0, "number");
-            }
-            ci.DrawRect(new Rect(V(sx * 0.22 + 4 * 46.0 - 21, sy * 0.14 - 21), new Vector2(46f + 42f, 42f)), UiKit.ACCENT, false, 2.5f);
-            // Four gun cards: one picked (teal), one resting with the clock and its rounds.
             double cw = sx * 0.15;
-            double ch = sy * 0.36;
-            for (int i = 0; i < 4; i++)
+            double ch = sy * 0.5, foot = ch * 0.24;
+            for (int i = 0; i < PICK_GUNS.Length; i++)
             {
-                var r = new Rect(V(sx * 0.08 + i * (cw + 12), sy * 0.32), V(cw, ch));
-                bool resting = i == 2;
-                bool picked = i == 1;
-                ci.DrawRect(r, new Color(0.13f, 0.14f, 0.16f, 0.95f));
-                HudDraw.Icon(ci, HudDraw.Tex(PICK_ICONS[i]), r.center - V(0, ch * 0.08), Vector2.Scale(r.size, new Vector2(0.86f, 0.6f)),
-                    new Color(1f, 1f, 1f, resting ? 0.3f : 0.95f));
-                if (resting)
+                var r = new Rect(V(sx * 0.08 + i * (cw + 12), sy * 0.18), V(cw, ch));
+                bool resting = i == 2, picked = i == 1;
+                HudDraw.CutPlate(ci, r, 10.0, resting ? UiKit.INK : UiKit.CARD);
+                if (picked)
                 {
-                    HudDraw.Icon(ci, HudDraw.Tex("v_timer"), r.center + V(0, ch * 0.22), new Vector2(20f, 20f), new Color(1f, 1f, 1f, 0.8f));
-                    HudDraw.Text(ci, "4 ROUNDS", r.center + V(0, ch * 0.38), 13, new Color(1f, 1f, 1f, 0.8f), 1, 0, "bold");
+                    HudDraw.CutPlate(ci, r, 10.0, UiColor.WithAlpha(UiKit.LINE, 0.34f));
+                    ci.DrawRect(new Rect(r.x, (float)(r.yMax - foot), r.width, (float)foot), UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 }
-                ci.DrawRect(r, picked ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.18f), false, picked ? 3f : 1f);
+                GunsPage.Picture(ci, PICK_GUNS[i], new Rect(r.x + 6f, r.y + 8f, r.width - 12f, (float)(ch - foot - 14.0)), resting ? 0.28f : 1f);
+                HudDraw.Text(ci, Weapons.DefOrDefault(PICK_GUNS[i]).Name, new Vector2(r.center.x, (float)(r.yMax - foot * 0.5)), 17,
+                    picked ? UiKit.INK : resting ? UiKit.TEXT_DIM : UiKit.TEXT, 1, 0, "bold");
+                if (resting)
+                    HudDraw.Text(ci, "RESTING", new Vector2(r.center.x, (float)(r.y + (ch - foot) * 0.5)), 17, UiKit.TEXT, 1, 0, "bold");
+                if (!picked)
+                    continue;
+                HudDraw.CutEdge(ci, r, 10.0, UiKit.ACCENT_LINE, 3.0);
+                var tick = new Vector2(r.x + 16f, r.y + 16f);
+                HudDraw.Disk(ci, tick, 10.0, UiKit.ACCENT_LINE);
+                HudDraw.Icon(ci, HudDraw.Tex("v_tick"), tick, new Vector2(13f, 13f), UiKit.INK);
             }
             // The pick goes to both fighters: the gun over the two of them.
-            Vector2 from = V(sx * 0.08 + (cw + 12) + cw * 0.5, sy * 0.32 + ch);
-            Fighter(ci, V(sx * 0.84, sy * 0.9), sy * 0.4, HudDraw.BLUE);
-            Fighter(ci, V(sx * 0.94, sy * 0.9), sy * 0.4, HudDraw.ORANGE);
+            Vector2 from = V(sx * 0.08 + (cw + 12) + cw * 0.5, sy * 0.18 + ch);
+            Fighter(ci, V(sx * 0.84, sy * 0.9), sy * 0.4, UiKit.OURS);
+            Fighter(ci, V(sx * 0.94, sy * 0.9), sy * 0.4, UiKit.THEIRS);
             Vector2 gun = V(sx * 0.89, sy * 0.3);
             double lane = sx * 0.77;
             double bottom = from.y + 22.0;
@@ -383,13 +381,13 @@ namespace WolfArena.UI
             poly5[2] = V(lane, bottom);
             poly5[3] = V(lane, gun.y);
             poly5[4] = V(gun.x - 44.0, gun.y);
-            ci.DrawPolyline(poly5, UiColor.WithAlpha(UiKit.ACCENT, 0.85f), 3f, true);
+            ci.DrawPolyline(poly5, UiColor.WithAlpha(UiKit.LINE, 0.34f), 3f, true);
             poly3[0] = V(gun.x - 36.0, gun.y);
             poly3[1] = V(gun.x - 46.0, gun.y - 7.0);
             poly3[2] = V(gun.x - 46.0, gun.y + 7.0);
-            ci.DrawColoredPolygon(poly3, UiKit.ACCENT);
-            HudDraw.Icon(ci, HudDraw.Tex("weapon_smg"), gun, new Vector2(64f, 30f), Color.white);
-            HudDraw.Text(ci, "BOTH", gun + new Vector2(0f, 28f), 15, UiKit.ACCENT, 1, 2, "heavy");
+            ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.LINE, 0.34f));
+            GunsPage.Picture(ci, PICK_GUNS[1], new Rect(gun - new Vector2(36f, 23f), new Vector2(72f, 46f)), 1f);
+            HudDraw.Text(ci, "BOTH", gun + new Vector2(0f, 28f), 15, UiKit.TEXT, 1, 2, "heavy");
         }
 
         static readonly Rect[] HALL_BLOCKS =
@@ -407,43 +405,43 @@ namespace WolfArena.UI
             Vector2 c2 = V(sx * 0.16, sy * 0.68);
             ClockPair(ci, c1, "00:20", "STAGE 1", Color.white);
             ClockPair(ci, c2, "01:30", "STAGE 2", Color.white);
-            ci.DrawLine(c1 + new Vector2(0f, 30f), c2 + new Vector2(0f, -58f), UiColor.WithAlpha(UiKit.ACCENT, 0.8f), 3f);
+            ci.DrawLine(c1 + new Vector2(0f, 30f), c2 + new Vector2(0f, -58f), UiColor.WithAlpha(UiKit.LINE, 0.34f), 3f);
             poly3[0] = c2 + new Vector2(0f, -50f);
             poly3[1] = c2 + new Vector2(-7f, -62f);
             poly3[2] = c2 + new Vector2(7f, -62f);
-            ci.DrawColoredPolygon(poly3, UiKit.ACCENT);
+            ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.LINE, 0.34f));
             // The hall from above and the closing zone: outside tinted, the circle shrinking to its last spot.
             var hall = new Rect(V(sx * 0.36, sy * 0.1), V(sx * 0.56, sy * 0.76));
-            ci.DrawRect(hall, new Color(0.14f, 0.2f, 0.34f, 0.85f));
+            ci.DrawRect(hall, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
             Vector2 zc = hall.center + V(hall.size.x * 0.08, -hall.size.y * 0.06);
             double zr = hall.size.y * 0.42;
-            ci.DrawCircle(zc, (float)zr, new Color(0.11f, 0.12f, 0.13f, 1f), true, -1f, true);
+            ci.DrawCircle(zc, (float)zr, UiKit.INK, true, -1f, true);
             foreach (var blk in HALL_BLOCKS)
                 ci.DrawRect(new Rect(hall.position + Vector2.Scale(blk.position, hall.size), Vector2.Scale(blk.size, hall.size)),
-                    new Color(0.55f, 0.6f, 0.66f, 0.35f));
+                    UiColor.WithAlpha(UiKit.LINE, 0.2f));
             ci.DrawArc(zc, (float)zr, 0f, (float)GMath.TAU, 72, Color.white, 2f, true);
-            ci.DrawArc(zc, (float)(zr * 0.55), 0f, (float)GMath.TAU, 56, new Color(1f, 1f, 1f, 0.45f), 1.5f, true);
-            ci.DrawArc(zc, (float)(zr * 0.18), 0f, (float)GMath.TAU, 32, new Color(1f, 1f, 1f, 0.3f), 1.5f, true);
+            ci.DrawArc(zc, (float)(zr * 0.55), 0f, (float)GMath.TAU, 56, UiColor.WithAlpha(UiKit.LINE, 0.34f), 1.5f, true);
+            ci.DrawArc(zc, (float)(zr * 0.18), 0f, (float)GMath.TAU, 32, UiColor.WithAlpha(UiKit.LINE, 0.18f), 1.5f, true);
             for (int a = 0; a < 6; a++)
             {
                 float ang = (float)(GMath.TAU * a / 6.0 + 0.3);     // Vector2.from_angle (a real_t angle)
                 var d = new Vector2((float)Math.Cos(ang), (float)Math.Sin(ang));
                 Vector2 p0 = zc + d * (float)zr * 0.94f;
                 Vector2 p1 = zc + d * (float)zr * 0.66f;
-                ci.DrawLine(p0, p1, UiColor.WithAlpha(UiKit.ACCENT, 0.9f), 2.5f);
+                ci.DrawLine(p0, p1, UiColor.WithAlpha(UiKit.LINE, 0.34f), 2.5f);
                 var o = new Vector2(d.y, -d.x);                     // d.orthogonal()
                 poly3[0] = p1 - d * 6f;
                 poly3[1] = p1 + o * 5f + d * 3f;
                 poly3[2] = p1 - o * 5f + d * 3f;
-                ci.DrawColoredPolygon(poly3, UiKit.ACCENT);
+                ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.LINE, 0.34f));
             }
-            ci.DrawRect(hall, new Color(1f, 1f, 1f, 0.5f), false, 1.5f);
-            HudDraw.Text(ci, "OUTSIDE: HP DRAINS", hall.position + V(10, hall.size.y - 18.0), 14, new Color(0.6f, 0.78f, 1f), 0, 2, "bold");
+            ci.DrawRect(hall, UiColor.WithAlpha(UiKit.LINE, 0.55f), false, 1.5f);
+            HudDraw.Text(ci, "OUTSIDE: HP DRAINS", hall.position + V(10, hall.size.y - 18.0), 14, UiKit.BAD, 0, 2, "bold");
         }
 
         static void ClockPair(ICanvas2D ci, Vector2 c, string time, string stage, Color col)
         {
-            ci.DrawRect(new Rect(c - new Vector2(78f, 26f), new Vector2(156f, 52f)), new Color(0f, 0f, 0f, 0.6f));
+            ci.DrawRect(new Rect(c - new Vector2(78f, 26f), new Vector2(156f, 52f)), UiColor.WithAlpha(UiKit.GLASS, 0.62f));
             HudDraw.Text(ci, time, c, 34, col, 1, 2, "number");
             HudDraw.Text(ci, stage, c + new Vector2(0f, -40f), 14, UiKit.TEXT_DIM, 1, 0, "bold");
         }
@@ -477,11 +475,11 @@ namespace WolfArena.UI
             {
                 var r = new Rect(V(x0 + i * (side + gap), y0), V(side, side));
                 bool lit = i == 1;
-                ci.DrawRect(r, new Color(0.09f, 0.085f, 0.1f, 0.92f));
-                ci.DrawRect(lit ? Grow(r, -1.5f) : r, lit ? UiKit.ACCENT : new Color(1f, 1f, 1f, 0.18f), false, lit ? 3f : 1f);
+                ci.DrawRect(r, UiColor.WithAlpha(UiKit.GLASS, 0.88f));
+                ci.DrawRect(lit ? Grow(r, -1.5f) : r, lit ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.LINE, 0.18f), false, lit ? 3f : 1f);
                 HudDraw.Icon(ci, HudDraw.Tex(TYPE_ICONS[i]), r.position + V(side * 0.5, side * 0.4), V(side, side) * 0.52f, Color.white);
                 HudDraw.Text(ci, TYPES[i, 1], r.position + V(side * 0.5, side * 0.82), 20, UiKit.TEXT, 1, 0, "heavy");
-                HudDraw.Text(ci, TYPES[i, 2], r.center + V(0, side * 0.5 + 18), 14, lit ? UiKit.ACCENT : UiKit.TEXT_DIM, 1, 2, "bold");
+                HudDraw.Text(ci, TYPES[i, 2], r.center + V(0, side * 0.5 + 18), 14, lit ? UiKit.TEXT : UiKit.TEXT_DIM, 1, 2, "bold");
             }
         }
 
@@ -495,25 +493,25 @@ namespace WolfArena.UI
         {
             double sx = s.x, sy = s.y;
             double g = sy * 0.86;
-            Fighter(ci, V(sx * 0.18, g), sy * 0.56, HudDraw.BLUE, 1);
-            Fighter(ci, V(sx * 0.48, g), sy * 0.56, new Color(0.62f, 0.64f, 0.68f), -1);
+            Fighter(ci, V(sx * 0.18, g), sy * 0.56, UiKit.OURS, 1);
+            Fighter(ci, V(sx * 0.48, g), sy * 0.56, UiColor.WithAlpha(UiKit.LINE, 0.62f), -1);
             HudDraw.Text(ci, "BOT", V(sx * 0.48, g - sy * 0.59), 16, Color.white, 1, 2, "heavy");
             for (int i = 0; i < 3; i++)
             {
                 var r = new Rect(V(sx * 0.3 + i * 92.0, sy * 0.08), new Vector2(84f, 34f));
-                ci.DrawRect(r, i == 1 ? UiKit.ACCENT : new Color(0f, 0f, 0f, 0.55f));
-                HudDraw.Text(ci, LEVELS[i], r.center, 14, i == 1 ? UiKit.INK : Color.white, 1, 0, "bold");
+                ci.DrawRect(r, i == 1 ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.GLASS, 0.62f));
+                HudDraw.Text(ci, LEVELS[i], r.center, 14, i == 1 ? UiKit.TEXT : Color.white, 1, 0, "bold");
             }
             // The target dummy: a post with rings, and an aim reticle on it.
             Vector2 d = V(sx * 0.8, g);
-            ci.DrawRect(new Rect(d + V(-5, -sy * 0.5), V(10, sy * 0.5)), new Color(0.45f, 0.38f, 0.3f));
+            ci.DrawRect(new Rect(d + V(-5, -sy * 0.5), V(10, sy * 0.5)), UiColor.WithAlpha(UiKit.LINE, 0.42f));
             Vector2 tc = d + V(0, -sy * 0.5);
             for (int k = 0; k < 3; k++)
-                ci.DrawCircle(tc, (float)(40.0 - k * 13.0), k % 2 == 0 ? Color.white : HudDraw.RED, true, -1f, true);
-            HudDraw.Ring(ci, tc, 52.0, new Color(1f, 1f, 1f, 0.8f), 2.0);
+                ci.DrawCircle(tc, (float)(40.0 - k * 13.0), k % 2 == 0 ? Color.white : UiKit.THEIRS, true, -1f, true);
+            HudDraw.Ring(ci, tc, 52.0, UiColor.WithAlpha(UiKit.LINE, 0.8f), 2.0);
             ci.DrawLine(tc + new Vector2(-64f, 0f), tc + new Vector2(-44f, 0f), Color.white, 2f);
             ci.DrawLine(tc + new Vector2(44f, 0f), tc + new Vector2(64f, 0f), Color.white, 2f);
-            HudDraw.Text(ci, "DUMMY", tc + new Vector2(0f, -68f), 16, UiKit.ACCENT, 1, 2, "heavy");
+            HudDraw.Text(ci, "DUMMY", tc + new Vector2(0f, -68f), 16, UiKit.TEXT, 1, 2, "heavy");
             HudDraw.Text(ci, "OR", V(sx * 0.64, sy * 0.5), 20, UiKit.TEXT_DIM, 1, 2, "heavy");
         }
 
@@ -530,20 +528,20 @@ namespace WolfArena.UI
             for (int i = 0; i < 3; i++)
             {
                 var r = new Rect(V(sx * 0.1 + i * (sw + 40), y), V(sw, sw));
-                ci.DrawRect(r, UiColor.WithAlpha(HudDraw.SLOT_BG, 0.85f));
-                ci.DrawRect(r, i == 1 ? HudDraw.GOLD : new Color(1f, 1f, 1f, 0.2f), false, i == 1 ? 3f : 1f);
+                ci.DrawRect(r, UiColor.WithAlpha(HudDraw.SLOT_BG, 0.88f));
+                ci.DrawRect(r, i == 1 ? HudDraw.GOLD : UiColor.WithAlpha(UiKit.LINE, 0.18f), false, i == 1 ? 3f : 1f);
                 HudDraw.Icon(ci, HudDraw.Tex(SLOTS[i, 0]), r.center - V(0, sw * 0.08), r.size * 0.7f, Color.white);
                 HudDraw.Text(ci, SLOTS[i, 1], r.center + V(0, sw * 0.62), 15, Color.white, 1, 2, "bold");
                 if (SLOTS[i, 2].Length > 0)
-                    HudDraw.Text(ci, SLOTS[i, 2], r.center + V(0, sw * 0.36), 14, HudDraw.YELLOW, 1, 2, "number");
+                    HudDraw.Text(ci, SLOTS[i, 2], r.center + V(0, sw * 0.36), 14, UiKit.TEXT, 1, 2, "number");
                 if (i < 1)
                 {
                     Vector2 a = V(r.xMax + 6.0, r.center.y);
-                    ci.DrawLine(a, a + new Vector2(26f, 0f), UiColor.WithAlpha(UiKit.ACCENT, 0.8f), 3f);
+                    ci.DrawLine(a, a + new Vector2(26f, 0f), UiColor.WithAlpha(UiKit.LINE, 0.34f), 3f);
                     poly3[0] = a + new Vector2(32f, 0f);
                     poly3[1] = a + new Vector2(24f, -6f);
                     poly3[2] = a + new Vector2(24f, 6f);
-                    ci.DrawColoredPolygon(poly3, UiKit.ACCENT);
+                    ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.LINE, 0.34f));
                 }
             }
             // Back to the gun, and the SWITCH button with its cycle.
@@ -553,11 +551,11 @@ namespace WolfArena.UI
             poly4[1] = rr + new Vector2(0f, 14f);
             poly4[2] = l + new Vector2(0f, 14f);
             poly4[3] = l + new Vector2(0f, -2f);
-            ci.DrawPolyline(poly4, UiColor.WithAlpha(UiKit.ACCENT, 0.6f), 2.5f, true);
+            ci.DrawPolyline(poly4, UiColor.WithAlpha(UiKit.LINE, 0.34f), 2.5f, true);
             poly3[0] = l + new Vector2(0f, -8f);
             poly3[1] = l + new Vector2(-6f, 2f);
             poly3[2] = l + new Vector2(6f, 2f);
-            ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.ACCENT, 0.6f));
+            ci.DrawColoredPolygon(poly3, UiColor.WithAlpha(UiKit.LINE, 0.34f));
             Vector2 bc = V(sx * 0.84, sy * 0.42);
             HudDraw.Button(ci, bc, sy * 0.17, HudDraw.Tex("weapon_sidearm"), 1.0, false, false, true, 0.8);   // (SWITCH shows the one it goes to)
             HudDraw.Text(ci, "SWITCH", bc + V(0, sy * 0.26), 18, Color.white, 1, 3, "heavy");

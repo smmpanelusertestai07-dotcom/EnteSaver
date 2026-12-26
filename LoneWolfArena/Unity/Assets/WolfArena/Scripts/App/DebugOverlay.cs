@@ -91,7 +91,7 @@ namespace WolfArena.App
         const float Right = 64f;           // from the right edge of the safe area: clear of a screen's round corner
         const float Spacing = 10f;         // between two of its texts
         const int Side = 6;                // left and right of them
-        static readonly Color PlateColor = new Color(Palette.Panel.r, Palette.Panel.g, Palette.Panel.b, 0.6f);
+        static readonly Color PlateColor = new Color(UiKit.GLASS.r, UiKit.GLASS.g, UiKit.GLASS.b, 0.6f);
 
         readonly FrameMeter meter = new FrameMeter(0.5);            // the plate's: half a second
         readonly FrameMeter logMeter = new FrameMeter(LogEveryS);   // the log line's
@@ -359,7 +359,7 @@ namespace WolfArena.App
             probing = false;
             nextProbeIn = SecondsToNextProbe(result.Ok);
             ServerLabel.text = PlateLine(result, WritesOff);
-            ServerLabel.color = result.Ok ? Palette.TextDim : Palette.Bad;
+            ServerLabel.color = result.Ok ? UiKit.TEXT_DIM : UiKit.BAD;
             Fit();
             Debug.Log("WolfArena: " + result.Line);
         }
@@ -532,13 +532,13 @@ namespace WolfArena.App
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, Palette.Text);
+            FpsLabel = AddLine(plateRect, "Fps", "-- FPS", "Fonts/number", FpsSize, UiKit.TEXT);
             FpsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
-            PartsLabel = AddLine(plateRect, "Parts", "", "Fonts/number", FpsSize, Palette.Text);
+            PartsLabel = AddLine(plateRect, "Parts", "", "Fonts/number", FpsSize, UiKit.TEXT);
             PartsLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = FpsLine;
             PartsLabel.gameObject.SetActive(false);   // (nothing measured yet)
-            ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, Palette.TextDim);
-            NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, Palette.Text);
+            ServerLabel = AddLine(plateRect, "Server", "", "Fonts/ui_semibold", ServerSize, UiKit.TEXT_DIM);
+            NetLabel = AddLine(plateRect, "Net", "", "Fonts/ui_semibold", ServerSize, UiKit.TEXT);
             NetLabel.gameObject.SetActive(false);   // (no online match yet)
         }
 

@@ -107,25 +107,15 @@ namespace WolfArena.Core.Crypto.Tests
             Assert.That(Pbkdf2.HmacSha256(password, null, 3), Is.EqualTo(Pbkdf2.HmacSha256(password, new byte[0], 3)), "no salt: an empty one");
         }
 
-        /// <summary>The bytes `body` allocates on this thread, the second time it runs (0 where the runtime counts no
-        /// thread's bytes: Unity's Mono).</summary>
-        static long Allocated(Action body)
-        {
-            body();
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
         [Test]
         public void ARoundLeavesNoGarbage()
         {
             // (a new HMAC object each round left 45 MiB for the restore's 100,000: the collector stops the game for it)
             byte[] password = Some(32, 1), salt = Some(21, 2);
             Action one = () => Pbkdf2.HmacSha256(password, salt, 1), all = () => Pbkdf2.HmacSha256(password, salt, 100000);
-            if (Allocated(() => GC.KeepAlive(new byte[4096])) >= 4096)
+            if (Allocations.Counts)
             {
-                Assert.That(Allocated(all), Is.EqualTo(Allocated(one)), "bytes: 100,000 rounds make what 1 makes");
+                Assert.That(Allocations.Bytes(all), Is.EqualTo(Allocations.Bytes(one)), "bytes: 100,000 rounds make what 1 makes");
                 return;
             }
             // (Unity's Mono: the collections then; the old way's 100,000 rounds brought 48 of them)

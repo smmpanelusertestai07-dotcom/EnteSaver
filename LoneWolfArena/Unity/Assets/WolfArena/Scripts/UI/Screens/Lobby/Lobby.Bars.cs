@@ -24,7 +24,7 @@ namespace WolfArena.UI
         public UiButton SettingsButton { get; private set; }
         public UiPanel BottomBar { get; private set; }
 
-        const int LEVEL_SIZE = 19;          // "LV n" on the player card
+        const int LEVEL_SIZE = 17;          // "LV n" on the player card
 
         static readonly Vector2[] cardPts =
         {
@@ -51,7 +51,7 @@ namespace WolfArena.UI
             };
             root.Add(PlayerCard);
             // ellipsis first, then the size: an unclipped label would keep its full text width
-            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 24, UiKit.TEXT, "bold"));
+            PlayerName = UiKit.Ellipsis(UiKit.Label(game != null ? GV.Str(game.Profile.Get("name", "")) : "", 21, UiKit.TEXT, "bold"));
             PlayerName.name = "PlayerName";
             PlayerName.style.unityTextAlign = TextAnchor.UpperLeft;    // a Label's own (left, top), not the card button's centre
             Place(PlayerName, 72f, 4f, 166f, 30f);
@@ -116,27 +116,27 @@ namespace WolfArena.UI
         {
             var game = Game;
             float a = card.IsPressed() ? 0.9f : 0.78f;
-            cardCols[0] = new Color(0f, 0f, 0f, a);
-            cardCols[1] = new Color(0.1f, 0.1f, 0.12f, 0.55f);
-            cardCols[2] = new Color(0.1f, 0.1f, 0.12f, 0.55f);
-            cardCols[3] = new Color(0f, 0f, 0f, a);
+            cardCols[0] = UiColor.WithAlpha(UiKit.GLASS, a);
+            cardCols[1] = UiColor.WithAlpha(UiKit.GLASS, 0.55f);
+            cardCols[2] = UiColor.WithAlpha(UiKit.GLASS, 0.55f);
+            cardCols[3] = UiColor.WithAlpha(UiKit.GLASS, a);
             ci.DrawPolygon(cardPts, cardCols);
-            ci.DrawRect(new Rect(0f, 60f, 286f, 2f), UiColor.WithAlpha(UiKit.ACCENT, 0.9f));
+            ci.DrawRect(new Rect(0f, 60f, 286f, 2f), UiColor.WithAlpha(UiKit.LINE, 0.9f));
             // the picture's panel: (8, 5), 52 px, a 2 px yellow border; the picture inside it (3 px in)
             // (a level's own frame stands where the border does, its opening on the picture)
-            ci.DrawRect(new Rect(8f, 5f, 52f, 52f), new Color(0.1f, 0.1f, 0.12f));
+            ci.DrawRect(new Rect(8f, 5f, 52f, 52f), UiKit.INK);
             DrawAvatar(ci, game != null ? GV.Str(game.Profile.Get("avatar", "")) : "", new Rect(11f, 8f, 46f, 46f));
             if (game != null && LevelFrame.Has(game.Level()))
                 LevelFrame.Draw(ci, game.Level(), new Rect(3.4f, 0.4f, 61.2f, 61.2f));
             else
-                ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiKit.ACCENT, false, 2f);
+                ci.DrawRect(new Rect(9f, 6f, 50f, 50f), UiColor.WithAlpha(UiKit.LINE, 0.34f), false, 2f);
             // the XP line starts after the measured "LV n" label (LV 100 is wider than LV 1)
             float lvW = ci.StringWidth("bold", GStr.Format("LV %d", (long)(game != null ? game.Level() : 1)), LEVEL_SIZE);
             float xpX = Mathf.Max(118f, 72f + lvW + 8f);
             var xp = new Rect(xpX, 42f, 234f - xpX, 4f);
-            ci.DrawRect(xp, new Color(1f, 1f, 1f, 0.15f));
+            ci.DrawRect(xp, UiColor.WithAlpha(UiKit.LINE, 0.15f));
             float k = game != null ? (float)game.LevelProgress() : 0f;
-            ci.DrawRect(new Rect(xp.x, xp.y, xp.width * k, xp.height), UiKit.ACCENT);
+            ci.DrawRect(new Rect(xp.x, xp.y, xp.width * k, xp.height), UiKit.TEXT);
         }
 
         /// <summary>LobbyProfile.draw_avatar: the profile picture (the emblem for an id the game does not know)
@@ -175,7 +175,7 @@ namespace WolfArena.UI
             var b = DrawnButton("Pencil", (ci, btn) =>
             {
                 var mode = btn.GetDrawMode();
-                Color fill = new Color(1f, 1f, 1f, 0.08f), edge = new Color(1f, 1f, 1f, 0.25f);
+                Color fill = UiColor.WithAlpha(UiKit.LINE, 0.08f), edge = UiColor.WithAlpha(UiKit.LINE, 0.25f);
                 if (mode == UiButton.DrawMode.Pressed || mode == UiButton.DrawMode.HoverPressed)
                 {
                     fill = UiColor.WithAlpha(UiKit.ACCENT, 0.4f);
@@ -183,8 +183,8 @@ namespace WolfArena.UI
                 }
                 else if (mode == UiButton.DrawMode.Hover)
                 {
-                    fill = new Color(1f, 1f, 1f, 0.16f);
-                    edge = new Color(1f, 1f, 1f, 0.4f);
+                    fill = UiColor.WithAlpha(UiKit.LINE, 0.16f);
+                    edge = UiColor.WithAlpha(UiKit.LINE, 0.4f);
                 }
                 var size = ci.Size;
                 var ps = Vector2.Min(plate, size);
@@ -209,7 +209,7 @@ namespace WolfArena.UI
                 pencilTip[0] = a + n * 2.2f * k;
                 pencilTip[1] = a - n * 2.2f * k;
                 pencilTip[2] = a - d * 4f * k;
-                ci.DrawColoredPolygon(pencilTip, UiKit.ACCENT);
+                ci.DrawColoredPolygon(pencilTip, UiKit.TEXT);
             });
             b.CustomMinimumSize = new Vector2(56f, 56f);
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
@@ -225,7 +225,7 @@ namespace WolfArena.UI
         void BuildBottomBar(VisualElement root)
         {
             BottomBar = new UiPanel { name = "BottomBar" };
-            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 12, 1, new Color(1f, 1f, 1f, 0.14f), 0f, new[] { "tr" });
+            var st = UiKit.Chamfer(UiColor.WithAlpha(UiKit.PAGE_BOTTOM, 0.7f), 12, 1, UiColor.WithAlpha(UiKit.LINE, 0.14f), 0f, new[] { "tr" });
             st.ContentMarginLeft = 6f;
             st.ContentMarginRight = 16f;
             BottomBar.AddThemeStyleboxOverride("panel", st);
@@ -237,7 +237,7 @@ namespace WolfArena.UI
             row.Separation = 4;
             BottomBar.Add(row);
             row.AddChild(BarButton("WARDROBE", "v_wardrobe", "BundlesButton", OpenWardrobe));
-            var line = new UiColorRect { Color = new Color(1f, 1f, 1f, 0.22f) };
+            var line = new UiColorRect { Color = UiColor.WithAlpha(UiKit.LINE, 0.22f) };
             line.pickingMode = PickingMode.Ignore;
             UiLayout.SetCustomMinimumSize(line, new Vector2(1f, 26f));
             UiLayout.SetSizeFlagsVertical(line, UiLayout.SIZE_SHRINK_CENTER);
@@ -262,7 +262,7 @@ namespace WolfArena.UI
             var flat = UiKit.Box(new Color(0f, 0f, 0f, 0f), 0, 0, Color.clear, 0f);
             flat.ContentMarginLeft = 16f;
             flat.ContentMarginRight = 16f;
-            var lit = UiKit.Box(new Color(1f, 1f, 1f, 0.08f), 0, 0, Color.clear, 0f);
+            var lit = UiKit.Box(UiColor.WithAlpha(UiKit.LINE, 0.08f), 0, 0, Color.clear, 0f);
             lit.ContentMarginLeft = 16f;
             lit.ContentMarginRight = 16f;
             b.AddThemeStyleboxOverride("normal", flat);

@@ -172,7 +172,7 @@ namespace WolfArena.UI
             foreach (var st in new[] { "font_color", "font_hover_color", "font_focus_color" })
                 b.AddThemeColorOverride(st, UiColor.WithAlpha(UiKit.TEXT, 0.88f));
             foreach (var st in new[] { "font_pressed_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(st, UiKit.ACCENT);
+                b.AddThemeColorOverride(st, UiKit.TEXT);
             var pad = new StyleBoxEmpty { ContentMarginLeft = 6f, ContentMarginRight = 6f };
             foreach (var st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
                 b.AddThemeStyleboxOverride(st, pad);
@@ -184,7 +184,7 @@ namespace WolfArena.UI
                 var size = b.Size;
                 float y = (size.y + height) * 0.5f - descent + 3f;
                 float x = (size.x - w) * 0.5f;
-                linkCanvas.DrawLine(new Vector2(x, y), new Vector2(x + w, y), b.IsPressed() ? UiKit.ACCENT : UiColor.WithAlpha(UiKit.TEXT, 0.6f), 1.5f);
+                linkCanvas.DrawLine(new Vector2(x, y), new Vector2(x + w, y), b.IsPressed() ? UiKit.TEXT : UiColor.WithAlpha(UiKit.LINE, 0.62f), 1.5f);
                 linkCanvas.Paint(mgc);
             };
             b.Pressed += () =>
@@ -219,7 +219,7 @@ namespace WolfArena.UI
             if (note == "" || col == null)
                 return;
             var row = col.childCount > 0 ? col[col.childCount - 1] as UiBox : null;     // the question's buttons' row
-            var l = UiKit.Label(note, 17, UiKit.ACCENT, "bold");
+            var l = UiKit.Label(note, 17, UiKit.TEXT, "bold");
             l.name = "DeleteMoney";
             l.style.whiteSpace = WhiteSpace.Normal;                     // autowrap_mode WORD_SMART
             UiLayout.SetCustomMinimumSize(l, new Vector2(540f, 0f));
@@ -319,13 +319,13 @@ namespace WolfArena.UI
             var layer = new VisualElement { name = "Erasing" };
             UiKit.FullRect(layer);
             UiLayout.SetMouseFilter(layer, UiLayout.MOUSE_FILTER_STOP);
-            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.74f) };
+            var shade = new UiColorRect { Color = new Color(0f, 0f, 0f, 0.35f) };
             UiKit.FullRect(shade);
             layer.Add(shade);
             var center = new UiCenter();
             UiKit.FullRect(center);
             layer.Add(center);
-            var box = UiKit.Panel(new Color(0.085f, 0.08f, 0.075f, 0.98f), 12, 1);
+            var box = UiKit.Panel(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 12, 1);
             center.Add(box);
             var v = new UiBox(true);
             v.Separation = 16;

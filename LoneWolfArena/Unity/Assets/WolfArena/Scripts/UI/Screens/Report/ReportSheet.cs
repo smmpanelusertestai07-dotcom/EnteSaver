@@ -138,10 +138,10 @@ namespace WolfArena.UI
             Words.AddThemeFontOverride("semi");
             Words.AddThemeFontSizeOverride(20);
             var br = new[] { "br" };
-            Words.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 1, new Color(1f, 1f, 1f, 0.25f), 14f, br));
-            Words.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.5f), 8, 2, UiKit.ACCENT, 14f, br));
+            Words.AddThemeStyleboxOverride("normal", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 14f, br));
+            Words.AddThemeStyleboxOverride("focus", UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 8, 2, UiKit.TEXT, 14f, br));
             Words.AddThemeColorOverride("font_color", UiKit.TEXT);
-            Words.AddThemeColorOverride("caret_color", UiKit.ACCENT);
+            Words.AddThemeColorOverride("caret_color", UiKit.TEXT);
             Words.TextChanged += s => Count.text = ReportRules.CountText(s);
             form.AddChild(Words);
             // a chat line: the lines it sends (on), each on one line
@@ -212,9 +212,9 @@ namespace WolfArena.UI
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(19);
             var corners = new[] { "br" };
-            var normal = UiKit.Chamfer(new Color(0.067f, 0.059f, 0.071f, 0.88f), 8, 1, new Color(1f, 1f, 1f, 0.2f), 12f, corners);
+            var normal = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.76f), 8, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 12f, corners);
             var hover = (StyleBoxFlat)normal.Duplicate();
-            hover.BgColor = new Color(1f, 1f, 1f, 0.08f);
+            hover.BgColor = UiColor.WithAlpha(UiKit.LINE, 0.08f);
             var on = UiKit.Chamfer(UiKit.ACCENT, 8, 0, null, 12f, corners);
             b.AddThemeStyleboxOverride("normal", normal);
             b.AddThemeStyleboxOverride("hover", hover);
@@ -224,8 +224,8 @@ namespace WolfArena.UI
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("font_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_hover_color", UiKit.TEXT);
-            b.AddThemeColorOverride("font_pressed_color", UiKit.INK);
-            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.INK);
+            b.AddThemeColorOverride("font_pressed_color", UiKit.TEXT);
+            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_disabled_color", UiKit.TEXT_DIM);
             b.Pressed += () => UiKit.Play("ui_select", -6.0);
             return b;
@@ -243,7 +243,7 @@ namespace WolfArena.UI
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(17);
             var corners = new[] { "br" };
-            var normal = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.35f), 6, 1, new Color(1f, 1f, 1f, 0.22f), 12f, corners);
+            var normal = UiKit.Chamfer(new Color(0f, 0f, 0f, 0.72f), 6, 1, UiColor.WithAlpha(UiKit.LINE, 0.18f), 12f, corners);
             var lit = UiKit.Chamfer(UiKit.LIGHT, 6, 1, UiKit.LIGHT, 12f, corners);
             b.AddThemeStyleboxOverride("normal", normal);
             b.AddThemeStyleboxOverride("hover", normal);
@@ -253,8 +253,8 @@ namespace WolfArena.UI
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("font_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_hover_color", UiKit.TEXT);
-            b.AddThemeColorOverride("font_pressed_color", UiKit.INK);
-            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.INK);
+            b.AddThemeColorOverride("font_pressed_color", UiKit.TEXT);
+            b.AddThemeColorOverride("font_hover_pressed_color", UiKit.TEXT);
             b.AddThemeColorOverride("font_disabled_color", UiKit.TEXT_DIM);
             b.Pressed += () => UiKit.Play("ui_click", -4.0);
             return b;

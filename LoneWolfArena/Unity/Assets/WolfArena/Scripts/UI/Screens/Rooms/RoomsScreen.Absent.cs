@@ -32,7 +32,7 @@ namespace WolfArena.UI
         {
             rAbsent = new UiButton { name = "RoomAbsent", focusable = false };
             rAbsent.CustomMinimumSize = new Vector2(0f, UiKit.TOUCH_MIN);
-            StyleBox bar = UiKit.Chamfer(new Color(0.05f, 0.045f, 0.055f, 0.9f), 8, 1, UiColor.WithAlpha(UiKit.BAD, 0.55f), 0f, new[] { "br" });
+            StyleBox bar = UiKit.Chamfer(UiColor.WithAlpha(UiKit.GLASS, 0.88f), 8, 1, UiColor.WithAlpha(UiKit.BAD, 0.55f), 0f, new[] { "br" });
             foreach (string s in UiButton.STYLE_NAMES)
                 if (s != "focus")
                     rAbsent.AddThemeStyleboxOverride(s, bar);
