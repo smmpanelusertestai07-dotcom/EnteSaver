@@ -27,12 +27,15 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 DOING='' NAME=a1 HOST='' API='' SIZED=large PAID='' COMMIT='' HOURS='' NOCLOCK='' ATONCE='' ZONE='' SIZE='' SAID='' MORE=''
 T=$(mktemp -d)
+exec 3>&1 # (a key may come while a call's own words go nowhere: what has to be said then goes here)
 bye() {
   local c=$?
+  exec >&3
   rm -rf "$T"
   [ $c = 0 ] || [ -n "$SAID" ] || end "STOPPED at: $STEP"
 }
 by_a_key() { # Ctrl+C, or the window is closed
+  exec >&3
   [ -n "$SAID" ] || {
     printf '\nIt was stopped by a key. What is there by now stays, and may cost. The same line again goes on.\n'
     end "STOPPED by a key at: $STEP"
@@ -164,7 +167,8 @@ stops() { # <id ...>: told to switch off, and off. (A system that hangs is given
   for ID in "$@"; do until_it_is stopped 600 || stop "the machine does not switch off: $(why)" 'It may still run, and cost. Wait 10 minutes. Then paste the same line again.'; done
   ID=$what
 }
-when() { date -u -d "@$1" '+%d %b %H:%M UTC'; }
+# (India has the same time all year. Said so, it needs no list of time zones on the machine)
+when() { echo "$(TZ=IST-5:30 date -d "@$1" '+%d %b %H:%M') Indian time ($(date -u -d "@$1" '+%H:%M') UTC)"; }
 own_clock() { # <when it was started> <its tag>: when it switches itself off, in unix seconds; nothing when it has no clock
   local s
   s=$(date -u -d "$1" +%s 2>/dev/null) || return 0
@@ -208,20 +212,26 @@ agreed() { # <what is there now>: nothing that costs by the hour begins on a PAI
   fi
 }
 cost() { # all that is ours, and not only the first one
-  awk -v id="$ID" -v runs="$RUNS" -v clock="$CLOCK" -v addresses="$ADDRESSES" -v left="$LEFT" -v plan="$PLAN" '
+  local days=''
+  # (the plan has a last day of its own, whatever is left of the credit)
+  [ -z "$UNTIL" ] || days=$((($(date -u -d "$UNTIL" +%s) - $(date -u +%s)) / 86400))
+  awk -v id="$ID" -v runs="$RUNS" -v clock="$CLOCK" -v addresses="$ADDRESSES" -v left="$LEFT" -v plan="$PLAN" -v ends="$UNTIL" -v days="$days" "$RUPEES"'
   BEGIN { hour["c7i-flex.large"] = 0.08479; hour["m7i-flex.large"] = 0.10075; hour["t3.small"] = 0.0224; hour["t3.micro"] = 0.0112 }
   { n++; if (!($2 in hour)) strange = 1
     if (($1 == id ? runs : $4) != "stopped") { m += hour[$2] * 730; if ($2 ~ /^t3/) slow = 1 } }
   END {
     if (!n || strange) exit
     a = addresses * 0.005 * 730; d = n * 0.0912 * 10; all = m + a + d
-    if (m) printf "At list price, before tax, day and night: %s %.2f, %s %.2f, disk %.2f, together about %.0f US dollars a month (%.3f an hour).\n", (n > 1 ? n " machines" : "machine"), m, (addresses > 1 ? addresses " addresses" : "address"), a, d, all, all / 730
-    printf "Switched off, address and disk still cost: about %.1f US dollars a month. Only away ends that.\n", a + d
-    if (m && clock + 0) printf "From a start until its clock switches it off: about %.2f US dollars.\n", all / 730 * clock
-    print "What leaves it: 100 GB a month are free, then 0.1093 a GB."
+    if (m) printf "Day and night, at Rs 93 a dollar and with 18 %% GST: %s %s, %s %s, disk %s, together about %s a month (%s an hour). At AWS: %.0f US dollars a month before tax (%.3f an hour).\n", (n > 1 ? n " machines" : "machine"), rs(m), (addresses > 1 ? addresses " addresses" : "address"), rs(a), rs(d), rs(all), rs(all / 730), all, all / 730
+    printf "Switched off, address and disk still cost: about %s a day, %s a month (%.1f US dollars). Only away ends that.\n", rs((a + d) / 730 * 24), rs(a + d), a + d
+    if (m && clock + 0) printf "From a start until its clock switches it off: about %s (%.2f US dollars).\n", rs(all / 730 * clock), all / 730 * clock
+    printf "What leaves it: 100 GB a month are free, then %s a GB (0.1093 US dollars).\n", rs(0.1093)
     if (slow) print "This kind is for looking, not for many players: after hard work it goes on slowly, and it never costs more for it."
     if (plan == "FREE") print "On the Free plan this is taken from the credit. Is the credit gone, AWS closes the account."
-    if (plan == "FREE" && left != "") printf "The credit is enough for about %d days %s.\n", left / (all / 730 * 24), (m ? "day and night" : "if it stays off")
+    if (plan != "FREE" || left == "") exit
+    lasts = left / (all / 730 * 24)
+    if (days != "" && lasts > days) printf "The credit would last longer than the plan: AWS closes the account on %s.\n", ends
+    else printf "The credit is enough for about %d days %s.\n", lasts, (m ? "day and night" : "if it stays off")
   }' "$T/machines"
 }
 
@@ -459,7 +469,7 @@ if [ -z "$ID" ]; then
   # (a new account may have less than one machine needs, and then every order is refused. AWS's own word for it: L-1216C47A)
   cores=$(A service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value 2>/dev/null || true)
   if [[ ! $cores =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo 'AWS does not say how many processors this account may use. The order for the machine will tell.'
-  elif [ "${cores%.*}" -lt 2 ]; then stop "AWS lets this account use ${cores%.*} processor thread(s), and a machine of ours needs 2" 'Nothing was made. It is not your fault, and waiting alone does not help: login.sh asks AWS for 5. Send the line.'
+  elif [ "${cores%.*}" -lt 2 ]; then stop "AWS lets this account use ${cores%.*} processor thread(s), and a machine of ours needs 2" 'Nothing was made. It is not your fault, and waiting alone does not help: login.sh asks AWS for 8, or says how to ask. Send the line.'
   else echo "Processor threads that this account may use: ${cores%.*}. A machine of ours needs 2."; fi
 
   step '2 of 7: the network that AWS has ready in Mumbai'

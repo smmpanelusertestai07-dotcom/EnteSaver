@@ -1,7 +1,8 @@
 #!/bin/bash
 # NOT FOR NOW. A LIMIT IN DOLLARS for the account at AWS (HOUSE.txt, AWS), for the day when it is on the PAID plan and a
-# machine without a clock stands there for players. On the Free plan nothing can be charged, and every other machine
-# switches itself off: until that day nobody pastes this, and nothing calls it. It has met no real account.
+# machine without a clock stands there for players. On the Free plan normally no bill comes (HOUSE.txt, WHAT IT COSTS, has
+# the exception), and every other machine switches itself off: until that day nobody pastes this, and nothing calls it. It
+# has met no real account.
 #
 #   guard.sh make [<dollars a month>]     100 without a number. It asks for one mail address, which stays at AWS
 #   guard.sh away                         takes the limit back; what it has stopped may start again

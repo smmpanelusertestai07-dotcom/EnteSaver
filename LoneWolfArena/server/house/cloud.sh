@@ -1,5 +1,6 @@
 # WHAT aws.sh AND login.sh HAVE TOGETHER: how they ask AWS, what its refusals mean, and which plan the account has.
-# Read by them, never run alone. Each brings its own end() (the last line), and T, STEP and NOW_LEFT.
+# Read by them, never run alone. Each brings its own end() (the last line), and T, STEP and NOW_LEFT. The money is said in
+# rupees with the tax first, and in AWS's own dollars behind.
 # shellcheck shell=bash disable=SC2034
 REGION=ap-south-1
 unset LC_ALL
@@ -88,7 +89,7 @@ meaning() { # <the word>: WHAT it means, and what to do NOW
     DependencyViolation)
       WHAT='something in the account still uses the group of rules'
       NOW="Wait 10 minutes. $later The same again? Send the line." ;;
-    *.NotFound)
+    *.NotFound | NoSuchEntity)
       WHAT='AWS does not see yet what it has just made'
       NOW="Wait 5 minutes. $later The same again? Send the line." ;;
     ServiceUnavailable | Unavailable | InternalError | InternalFailure | InternalServer* | NoAnswer)
@@ -109,6 +110,11 @@ refused() { # <what is left of what was made>: ends with one plain sentence, and
   exit 1
 }
 
+# (for awk: rs(<dollars at list price>) is what it is in rupees, at 93 a dollar (26 Dec 2026), with 18 % GST)
+# shellcheck disable=SC2016
+RUPEES='function rs(usd,  x) { x = usd * 93 * 1.18; if (x < 20) return sprintf("Rs %.1f", x); x = int(x + 0.5); return x < 1000 ? "Rs " x : sprintf("Rs %d,%03d", int(x / 1000), x % 1000) } '
+rupees() { awk -v usd="$1" "$RUPEES"'BEGIN { print rs(usd) }'; }
+
 PLAN='' ENDS='' LEFT='' UNTIL=''
 plan() { # FREE, PAID, or nothing: the question is refused. (Its service answers in one region only, for all of them)
   local i
@@ -123,9 +129,14 @@ plan() { # FREE, PAID, or nothing: the question is refused. (Its service answers
   [[ $LEFT =~ ^[0-9]+(\.[0-9]+)?$ ]] || LEFT=''
   [[ $UNTIL =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2} ]] && UNTIL=${UNTIL:0:10} || UNTIL=''
   case $PLAN in
-    FREE) echo "The Free plan: nothing can be charged.${LEFT:+ Credit left: $LEFT US dollars.}${UNTIL:+ It ends on $UNTIL at the latest.}" ;;
+    FREE)
+      if [ "$ENDS" = EXPIRED ]; then echo 'The Free plan of this account is OVER: AWS closes the account.'
+      else
+        echo 'The Free plan: what is used comes out of the credit, and normally no bill comes. (AWS may charge all the same if it decides that this account may not have the plan, for example because there was an account before.)'
+        [ -z "$LEFT$UNTIL" ] || echo "${LEFT:+Credit left: enough for about $(rupees "$LEFT") of use, with GST ($LEFT US dollars). }${UNTIL:+The plan ends on $UNTIL at the latest.}"
+      fi ;;
     PAID) echo 'The PAID plan: what is used above the credit is charged.' ;;
-    *) PLAN='' && echo 'AWS does not say which plan the account has. If it is not the Free plan, this costs money: the page Billing of AWS says which one it is.' && NOTE=' (the plan is not known)' ;;
+    *) PLAN='' && echo 'AWS does not say which plan the account has. On a PAID plan a machine costs money. This page says which one it is: https://console.aws.amazon.com/billing/home' && NOTE=' (the plan is not known)' ;;
   esac
   [ "$PLAN" != PAID ] || NOTE=' (PAID plan)'
 }

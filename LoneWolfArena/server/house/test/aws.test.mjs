@@ -28,6 +28,7 @@ while IFS='|' read -r o part often word message; do
   case $word in
     lost) lost=1 ;;
     slow) sleep "$message" ;;
+    key) kill -s "$message" 0; sleep 1 ;; # (Ctrl+C reaches all that runs in the window)
     raw) echo "$message" >&2; exit 255 ;;
     empty) exit 0 ;;
     IdempotentParameterMismatch) [ ! -e "$CLOUD/later" ] || mv "$CLOUD/later" "$is/i-1"; no "$word" "$message" ;; # (now the other window's machine is seen)
@@ -148,13 +149,15 @@ case $1 in */house/idle) [ ! -e "$CLOUD/plays" ] || exit 22; said=idle ;; *) sai
 `;
 const NETS = 'ap-south-1c\tsubnet-c\nap-south-1a\tsubnet-a\nap-south-1b\tsubnet-b\n';
 const FREE = 'FREE\tACTIVE\t100.0\t2027-06-25T06:25:00+00:00\n';
+// (the day that these tests think it is: 181 days before the plan ends)
+const NOW = Date.UTC(2026, 11, 26, 6, 25) / 1000;
 const every = (...kinds) => kinds.flatMap((k) => ['a', 'b', 'c'].map((z) => `${k} subnet-${z}\n`)).join('');
 
 /** An account: its plan, its network, what is full, what it refuses. */
 function account({ plan = FREE, vpc = true, nets = NETS, zones = 'ap-south-1a\nap-south-1b\nap-south-1c\n', full = '', notfree = '', quota = '5.0\n', no = [] } = {}) {
   const T = folder();
   for (const d of ['is', 'bin']) mkdirSync(join(T, d));
-  for (const [k, v] of Object.entries({ plan, nets, zones, full, notfree, quota, no: no.map((l) => `${l}\n`).join(''), calls: '' })) writeFileSync(join(T, k), v);
+  for (const [k, v] of Object.entries({ plan, nets, zones, full, notfree, quota, now: `${NOW}\n`, no: no.map((l) => `${l}\n`).join(''), calls: '' })) writeFileSync(join(T, k), v);
   if (vpc) writeFileSync(join(T, 'is/vpc-1'), 'x\n');
   for (const [k, v] of Object.entries({ aws: AWS, curl: CURL, date: '#!/bin/bash\n[ "$*" != "-u +%Y%m%d%H" ] || { echo 2026122510; exit; }\n[ "$*" != "-u +%s" ] || [ ! -e "$CLOUD/now" ] || { cat "$CLOUD/now"; exit; }\nexec /usr/bin/date "$@"\n' })) {
     writeFileSync(join(T, 'bin', k), v);
@@ -180,7 +183,7 @@ function account({ plan = FREE, vpc = true, nets = NETS, zones = 'ap-south-1a\na
   };
 }
 /** The line that the owner gets (HOUSE.txt, AWS). */
-const line = (what = `up --api ${API}`, commit = COMMIT) => `cd "$(mktemp -d)" && git init -q && git remote add origin ${REPO} && git fetch -q --depth 1 --filter=blob:none origin ${commit} && git checkout -q ${commit} -- LoneWolfArena/server/house && bash LoneWolfArena/server/house/aws.sh ${what}\n`;
+const line = (what = `up --api ${API}`, commit = COMMIT) => `cd; rm -rf wolf; git init -q wolf; cd wolf; git remote add origin ${REPO}; git fetch -q --depth 1 --filter=blob:none origin ${commit}; git checkout -q FETCH_HEAD LoneWolfArena/server/house; bash LoneWolfArena/server/house/aws.sh ${what}\n`;
 const makes = (r) => r.calls.map((c) => c.split(' ')[1]).filter((c) => !/^(get|describe)-/.test(c));
 
 test('one paste makes all of it, in the order in which each part has what it needs; the same line again makes nothing', () => {
@@ -199,7 +202,7 @@ test('one paste makes all of it, in the order in which each part has what it nee
   const text = textOf({ name: 'a1', host: HOST, api: API, repo: REPO, commit: COMMIT, free: 100, hours: 6, operator: OPERATOR });
   assert.equal(a.read('i-1.text'), text);
   assert.ok(Buffer.byteLength(text) <= 16384);
-  assert.match(r.said, /machine 61\.90, address 3\.65, disk 0\.91, together about 66 US dollars a month/);
+  assert.match(r.said, /at Rs 93 a dollar and with 18 % GST: machine Rs 6,793, address Rs 401, disk Rs 100, together about Rs 7,293 a month \(Rs 10\.0 an hour\)\. At AWS: 66 US dollars a month before tax/);
   assert.match(r.said, /The credit is enough for about 45 days/);
 
   const again = a.paste(line());
@@ -314,7 +317,7 @@ test('the plan: free goes on; paid, and one that AWS does not tell, stop before 
   assert.deepEqual(makes(r), []);
   const yes = paid.paste(line(`up --api ${API} --paid`));
   assert.equal(yes.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (PAID plan)`);
-  assert.doesNotMatch(yes.said, /nothing can be charged/);
+  assert.doesNotMatch(yes.said, /The Free plan/);
   for (const more of [{ no: ['get-account-plan-state||always|AccessDeniedException|no'] }, { plan: 'None\tNone\tNone\tNone\n' }]) {
     const a = account(more);
     const no = a.paste(line());
@@ -324,7 +327,7 @@ test('the plan: free goes on; paid, and one that AWS does not tell, stop before 
     const u = a.paste(line(`up --api ${API} --paid`));
     assert.equal(u.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (the plan is not known)`);
     assert.match(u.said, /AWS does not say which plan the account has\./);
-    assert.doesNotMatch(u.said, /nothing can be charged/);
+    assert.doesNotMatch(u.said, /The Free plan/);
   }
   const over = account({ plan: 'FREE\tEXPIRED\t0.0\t2027-06-25T06:25:00+00:00\n' }).paste(line());
   assert.match(over.last, /the Free plan of this account is over$/);
@@ -423,7 +426,7 @@ test('look only looks: how it is, its address, the plan, what it costs; also in 
   assert.equal(r.code, 0, r.said);
   assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready`);
   assert.deepEqual(makes(r), []);
-  for (const part of [/It is running, a c7i-flex\.large in ap-south-1a\. Its address: 203\.0\.113\.7/, /The Free plan: nothing can be charged\. Credit left: 100\.0 US dollars\. It ends on 2027-06-25/, /together about 66 US dollars a month/, /AWS closes the account/]) assert.match(r.said, part);
+  for (const part of [/It is running, a c7i-flex\.large in ap-south-1a\. Its address: 203\.0\.113\.7/, /The Free plan: what is used comes out of the credit, and normally no bill comes\. \(AWS may charge all the same if /, /\nCredit left: enough for about Rs 10,974 of use, with GST \(100\.0 US dollars\)\. The plan ends on 2027-06-25/, /together about Rs 7,293 a month/, /AWS closes the account/]) assert.match(r.said, part);
   a.set('hangs', '');
   assert.equal(a.paste(line('look')).last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a running, its box does not answer, it says: 4 Docker, its packages`);
   // an address that is left alone is told, for it costs
@@ -575,7 +578,7 @@ test('more than one machine or address is said, and counted in the money; the on
     assert.equal(r.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a ready (2 MACHINES, each costs: away takes all back) (2 ADDRESSES, each costs)`, r.said);
     assert.match(r.said, /2 machines are there, and not one: each of them costs/);
     assert.ok(!makes(r).includes('associate-address'), 'and the address stays where it is');
-    if (what !== 'again') assert.match(r.said, /2 machines 78\.25, 2 addresses 7\.30, disk 1\.82, together about 87 US dollars a month/);
+    if (what !== 'again') assert.match(r.said, /2 machines Rs 8,587, 2 addresses Rs 801, disk Rs 200, together about Rs 9,588 a month \(Rs 13\.1 an hour\)\. At AWS: 87 US dollars/);
   }
   assert.match(a.paste(line('away')).last, /AWAY, nothing of ours is left, nothing of ours costs$/);
 });
@@ -664,17 +667,17 @@ test('a PAID plan: a machine that is off is not switched on without --paid, and 
   const busy = account({ plan: 'PAID\tACTIVE\t80.5\tNone\n', no: ['get-account-plan-state||once|ThrottlingException|slow'] }).paste(line());
   assert.match(busy.last, /PAID plan/);
   assert.deepEqual(makes(busy), []);
-  assert.match(account({ plan: 'None\tNone\tNone\tNone\n' }).paste(line()).said, /If it is not the Free plan, this costs money/);
+  assert.match(account({ plan: 'None\tNone\tNone\tNone\n' }).paste(line()).said, /On a PAID plan a machine costs money\. This page says which one it is: https:\/\/console\.aws\.amazon\.com\/billing\/home\n/);
 });
 
 test('a t3 kind never costs more than its price: it is told so to AWS, and slower work is said', () => {
   const r = account().paste(line(`up --api ${API} --size small`));
   assert.match(r.calls.find((c) => c.includes('run-instances')), / --credit-specification CpuCredits=standard /);
-  assert.match(r.said, /together about 21 US dollars a month/);
+  assert.match(r.said, /together about Rs 2,295 a month/);
   assert.match(r.said, /after hard work it goes on slowly, and it never costs more for it\./);
   assert.match(r.said, /The credit is enough for about 145 days day and night\./);
   const best = account().paste(line());
-  assert.match(best.said, /From a start until its clock switches it off: about 0\.55 US dollars\./);
+  assert.match(best.said, /From a start until its clock switches it off: about Rs 60 \(0\.55 US dollars\)\./);
   assert.doesNotMatch(best.said, /hard work/);
   assert.ok(!best.calls.some((c) => c.includes('credit-specification')), 'AWS takes the word for this kind alone');
 });
@@ -698,17 +701,27 @@ test('the login that ends in the middle, the words after many tries, and Ctrl+C:
   assert.match(many.last, /AWS says: We currently do not have sufficient capacity/);
   const c = account({ no: ['get-console-output||always|slow|5'] });
   c.set('hangs', '');
-  const key = c.paste(`(${line().trim().replace('&& bash ', '&& exec bash ')}) & p=$!; for i in $(seq 300); do grep -q get-console "$CLOUD/calls" && break; sleep 0.1; done; kill -TERM $p; wait $p\n`);
+  const key = c.paste(`(${line().trim().replace('; bash ', '; exec bash ')}) & p=$!; for i in $(seq 300); do grep -q get-console "$CLOUD/calls" && break; sleep 0.1; done; kill -TERM $p; wait $p\n`);
   assert.equal(key.code, 130, key.said);
   assert.equal(key.last, `HOUSE a1 ${HOST} c7i-flex.large ap-south-1a STOPPED by a key at: 7 of 7: the machine sets itself up (5 to 15 minutes)`);
   assert.match(key.said, /What is there by now stays, and may cost\./);
+  // (while a call runs whose own words go nowhere, and at once, not only at the next step)
+  for (const signal of ['INT', 'HUP']) {
+    const b = account();
+    b.paste(line());
+    b.set('is/i-1', `${C7} stopped a1\n`);
+    b.set('no', `start-instances||always|key|${signal}\n`);
+    const cut = b.paste(`setsid -w bash -c '${line('again').trim()}'\n`);
+    assert.equal(cut.last, `HOUSE a1 ${HOST} ${C7} STOPPED by a key at: The machine is started anew`, cut.said);
+    assert.match(cut.said, /What is there by now stays, and may cost\./);
+  }
 });
 
 const C7 = 'c7i-flex.large ap-south-1a';
 const PLAYED = /somebody plays on it now, or a result still waits there/;
 
 test('its own clock: six hours without a word, as many as are said, and none only for the one that players use', () => {
-  for (const [what, hours, tag, said] of [['', '6', '6', /It switches itself off at \d\d \w{3} \d\d:\d\d UTC, 6 hours after its start\./], [' --hours 3', '3', '3', /3 hours after its start\./], [' --no-clock', '', 'none', /IT HAS NO CLOCK: it runs, and costs, until somebody switches it off\./]]) {
+  for (const [what, hours, tag, said] of [['', '6', '6', /It switches itself off at \d\d \w{3} \d\d:\d\d Indian time \(\d\d:\d\d UTC\), 6 hours after its start\./], [' --hours 3', '3', '3', /3 hours after its start\./], [' --no-clock', '', 'none', /IT HAS NO CLOCK: it runs, and costs, until somebody switches it off\./]]) {
     const a = account();
     const r = a.paste(line(`up --api ${API}${what}`));
     assert.equal(r.code, 0, r.said);
@@ -766,8 +779,8 @@ test('off: only when nobody plays, or with --now; twice is no harm, and again sw
   assert.equal(r.code, 0, r.said);
   assert.equal(r.last, `HOUSE a1 ${HOST} ${C7} OFF. Its address, its keys and its disk stay, and cost a little: the word again switches it on, away ends the cost`);
   assert.deepEqual(makes(r), ['stop-instances']);
-  assert.match(r.said, /Switched off, address and disk still cost: about 4\.6 US dollars a month\. Only away ends that\./);
-  assert.match(r.said, /enough for about 666 days if it stays off/);
+  assert.match(r.said, /Switched off, address and disk still cost: about Rs 16\.5 a day, Rs 501 a month \(4\.6 US dollars\)\. Only away ends that\./);
+  assert.match(r.said, /The credit would last longer than the plan: AWS closes the account on 2027-06-25\./, 'and not 666 days');
   assert.match(a.read('i-1'), / stopped /);
   const twice = a.paste(line('off'));
   assert.deepEqual([twice.last, makes(twice)], [r.last, []]);
@@ -847,12 +860,12 @@ test('the guard: a machine that is on an hour after its clock is switched off, w
   a.set('is/i-6', `${C7} stopped e1\n`);
   a.set('now', `${at('2026-12-25T16:59:00Z')}\n`); // (all were started at 10:00, and six hours are over)
   const wait = a.paste(line('guard'));
-  assert.equal(wait.last, 'HOUSE all - - - GUARD: on: a1 (until 25 Dec 16:00 UTC) b1 (no clock) c1 (until 25 Dec 16:00 UTC) d1 (until 25 Dec 19:00 UTC)', wait.said);
+  assert.equal(wait.last, 'HOUSE all - - - GUARD: on: a1 (until 25 Dec 21:30 Indian time (16:00 UTC)) b1 (no clock) c1 (until 25 Dec 21:30 Indian time (16:00 UTC)) d1 (until 26 Dec 00:30 Indian time (19:00 UTC))', wait.said);
   assert.deepEqual(makes(wait), []);
   a.set('now', `${at('2026-12-25T17:00:01Z')}\n`);
   const r = a.paste(line('guard'));
   assert.equal(r.code, 0);
-  assert.equal(r.last, 'HOUSE all - - - GUARD: switched off, for it was past its clock: a1 c1. on: b1 (no clock) d1 (until 25 Dec 19:00 UTC)', r.said);
+  assert.equal(r.last, 'HOUSE all - - - GUARD: switched off, for it was past its clock: a1 c1. on: b1 (no clock) d1 (until 26 Dec 00:30 Indian time (19:00 UTC))', r.said);
   assert.match(r.calls.find((c) => c.includes('stop-instances')), /--instance-ids i-1 i-3 /);
   a.set('is/i-1', `${C7} running a1\n`);
   a.set('no', 'stop-instances||always|RequestLimitExceeded|slow\n');
