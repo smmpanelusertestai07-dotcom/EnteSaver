@@ -833,8 +833,9 @@ namespace WolfArena.UI.Tests
             Assert.That(Loading.TOPIC_KEYS, Does.Contain(any.Topic), "an unknown topic for a test: a random one");
         }
 
-        /// <summary>The part of a sign's picture that is drawn on (more than a tenth opaque), in shares of it, from its file.</summary>
-        static Rect DrawnPart(string sign)
+        /// <summary>The part of a sign's picture that is drawn on (more than a tenth opaque) below `from` of it, in shares of it, from its
+        /// file.</summary>
+        static Rect DrawnPart(string sign, float from = 0f)
         {
             var t = new Texture2D(2, 2);
             try
@@ -848,6 +849,7 @@ namespace WolfArena.UI.Tests
                 {
                     if (px[i].a <= 25) continue;
                     int x = i % t.width, y = t.height - 1 - i / t.width;
+                    if (y < from * t.height) continue;
                     x0 = Math.Min(x0, x);
                     y0 = Math.Min(y0, y);
                     x1 = Math.Max(x1, x + 1);
@@ -885,9 +887,9 @@ namespace WolfArena.UI.Tests
                 foreach (CanvasCall c in ci.Calls)
                     if (c.Op == "draw_rect" && (Color)c["color"] == UiKit.CARD) ground = (Rect)c["rect"];
                 Assert.That(ground.width, Is.GreaterThan(size.x * 0.9f), "the ground");
-                Rect Sign((string name, Rect part) sign, bool turned)
+                Rect Sign((string name, Rect part) sign, float from = 0f)
                 {
-                    Rect drawn = DrawnPart(sign.name);
+                    Rect drawn = DrawnPart(sign.name, from);
                     Assert.That(new[] { sign.part.x, sign.part.y, sign.part.xMax, sign.part.yMax },
                         Is.EqualTo(new[] { drawn.x, drawn.y, drawn.xMax, drawn.yMax }).Within(0.012f), sign.name + ": the part of its picture it fills");
                     Assert.That(HudDraw.Tex(sign.name), Is.Not.Null, sign.name);
@@ -895,18 +897,19 @@ namespace WolfArena.UI.Tests
                     int count = 0;
                     foreach (CanvasCall c in ci.Calls)
                     {
-                        if (c.Op != "draw_texture_rect" || !ReferenceEquals(c["texture"], HudDraw.Tex(sign.name))) continue;
+                        if (c.Op != "draw_texture_rect_region" || !ReferenceEquals(c["texture"], HudDraw.Tex(sign.name))) continue;
                         count++;
-                        var r = (Rect)c["rect"];
-                        float side = r.height;
-                        Assert.That(r.width, Is.EqualTo(turned ? -side : side).Within(0.01f), sign.name + ": its own shape, turned " + turned);
-                        at = new Rect(r.x + side * (turned ? 1f - sign.part.xMax : sign.part.x), r.y + side * sign.part.y, side * sign.part.width, side * sign.part.height);
+                        at = (Rect)c["rect"];
+                        var part = (Rect)c["src_rect"];
+                        float side = HudDraw.Tex(sign.name).height;
+                        Assert.That(part.y / side, Is.EqualTo(sign.part.y).Within(1e-4f), sign.name);
+                        Assert.That(at.width / at.height, Is.EqualTo(part.width / part.height).Within(1e-3f), sign.name + ": its own shape, not mirrored");
                     }
                     Assert.That(count, Is.EqualTo(1), sign.name);
                     Assert.That(at.yMax, Is.EqualTo(ground.y).Within(0.5f), sign.name + " stands on the ground");
                     return at;
                 }
-                Rect bags = Sign(Loading.TeachCard.BAGS, false), low = Sign(Loading.TeachCard.LOW, true), kit = Sign(Loading.TeachCard.KIT, false);
+                Rect bags = Sign(Loading.TeachCard.BAGS), low = Sign(Loading.TeachCard.LOW, 0.23f), kit = Sign(Loading.TeachCard.KIT);
                 Assert.That(kit.x, Is.GreaterThan(6f), "on the card");
                 Assert.That(low.x, Is.GreaterThan(kit.xMax), "the fighter before his medkit");
                 Assert.That(low.xMax, Is.LessThan(bags.x), "behind the wall");

@@ -334,6 +334,7 @@ namespace WolfArena.Game.Tests
         public void ItSearchesWhereItHeardHim_NotWhereHeIs()
         {
             Bot b = BotThatSearches(38f);
+            arena.Player.Place(map.SpawnA + Vector3.right * 10f);       // (in the hall: a place outside the flood's ring is not searched)
             GVec3 he = G(arena.Player.transform.position), heard = b.Motion.Position + new GVec3(-4f, 0f, 0f);
             (int Heard, int He) Round()
             {
@@ -392,7 +393,8 @@ namespace WolfArena.Game.Tests
             Assert.That(b.Motion.Position.DistanceTo(stood), Is.LessThan(0.5f), "it stood");
             double deg = 180.0 / Math.PI;
             Assert.That(Math.Max(most, -least) * deg, Is.GreaterThan(15.0), "it turned");
-            for (int i = 0; i < 90; i++)
+            // (a next place that lies right beside it is looked at first)
+            for (int i = 0; i < 400 && b.Motion.Position.DistanceTo(stood) <= 1.0f; i++)
             {
                 now += Dt;
                 b.Tick();

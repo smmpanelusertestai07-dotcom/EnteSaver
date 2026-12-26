@@ -362,8 +362,10 @@ namespace WolfArena.UI.Hud.Tests
             {
                 List<CanvasCall> calls = Drawn();
                 string text = HudHits.NumberText(amount);
-                int i = calls.FindLastIndex(c => c.Op == "draw_string_outline" && (string)c["text"] == text);
-                var how = (Transform2D)calls[calls.FindLastIndex(i, c => c.Op == "draw_set_transform_matrix")]["xform"];
+                int i = calls.Count - 1;
+                while (calls[i].Op != "draw_string_outline" || (string)calls[i]["text"] != text || calls[i - 1].Op != "draw_set_transform_matrix")
+                    i--;                                                    // (another "1" on the glass stands upright)
+                var how = (Transform2D)calls[i - 1]["xform"];
                 int fs = (int)calls[i]["font_size"], edge = (int)calls[i]["size"];
                 // (a digit is 0.72 of its size high and at most 0.6 wide; they lean by 0.22)
                 Vector2 half = new Vector2(0.3f * text.Length * fs + 0.22f * 0.36f * fs + edge, 0.36f * fs + edge) * how.X.x;
@@ -722,7 +724,7 @@ namespace WolfArena.UI.Hud.Tests
             Assert.That(Same((Color)Said(all, "FLOODS IN 45 S: LEAVE NOW")["modulate"], UiKit.GOLD), Is.True);
             CanvasCall badge = all.Find(c => Shows(c, "badge_elim"));
             Assert.That(((Rect)badge["rect"]).yMin, Is.GreaterThanOrEqualTo((float)hud.PlatesFoot - 1f), "the badge under it");
-            hud.Process(3f);
+            hud.Process(3.1f);
             Assert.That(Said(Drawn(), "FERRY GHAT"), Is.Null, "its seconds are over");
             arena.PhaseNow = 0;
             hud.ShowPlace("FERRY GHAT", 2.2f);
@@ -1634,12 +1636,13 @@ namespace WolfArena.UI.Hud.Tests
             hud.ShowBreak("VICTORY", mine, theirs, 1, 7, "NORTH", "MATCH POINT!");
             hud.Process((float)RoundRules.BREAK_BAND_AT + 0.4f);
             Assert.That(Texts(), Has.No.Member("MATCH POINT!"));
-            Color col = Said();
-            Assert.That(mine > theirs ? col.b > col.r : col.r > col.b, "in its side's colour: " + col);
+            Assert.That(Same(Said(), UiKit.TEXT), "on a dark plate over the band of both sides' colours: " + Said());
             arena.PhaseNow = 0;
             arena.PrepLeftNow = 3f;
             hud.Process(1f / 60f);
-            Assert.That(Said().a, Is.GreaterThan(0.9f), "on the prep's plate too");
+            Color col = Said();
+            Assert.That(col.a, Is.GreaterThan(0.9f), "on the prep's plate too");
+            Assert.That(mine > theirs ? col.b > col.r : col.r > col.b, "there in its side's colour: " + col);
         }
 
         [Test]

@@ -441,8 +441,9 @@ namespace WolfArena.Game.Tests.World
         [Test]
         public void EveryShaderOfTheWorld_WritesIntoTheGlowsBuffer()
         {
-            // (UiComposite is the interface's, over the camera's picture; the glow's own reads the buffer)
-            var others = new HashSet<string> { "UiComposite", "Glow" };
+            // (UiComposite is the interface's, over the camera's picture; the glow's own reads the buffer; the gun of the page GUNS and
+            // its ground are drawn into that page's own film, whose camera gets no glow: GlowPass.Wanted)
+            var others = new HashSet<string> { "UiComposite", "Glow", "GunShow", "GunGround" };
             var problems = new List<string>();
             int drawn = 0;
             foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets/WolfArena" }))

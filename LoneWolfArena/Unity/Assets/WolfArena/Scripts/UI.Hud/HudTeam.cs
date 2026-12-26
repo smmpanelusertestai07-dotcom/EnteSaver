@@ -643,6 +643,10 @@ namespace WolfArena.UI.Hud
         /// _process: the clock of its pulses and the press highlights.
         public void Tick(double delta)
         {
+            // (a drawing is asked for more than once in a picture and changes nothing: what the last one needed counts from here on)
+            for (int k = 0; k < signN; k++)
+                holds[signOf[k]].Took(signs[k].Row, time);
+            signN = 0;
             time += delta;
             pressRevive = Math.Max(pressRevive - delta, 0.0);
             pressNext = Math.Max(pressNext - delta, 0.0);
@@ -912,8 +916,6 @@ namespace WolfArena.UI.Hud
                 signN++;
             }
             TeamSigns.Settle(signs, signN, TAG_LIFT * u, TAG_GAP * u);
-            for (int k = 0; k < signN; k++)
-                holds[signOf[k]].Took(signs[k].Row, time);
         }
 
         static SignBox BoxOf(Rect r, double grow) => new SignBox(r.x - grow, r.y - grow, r.xMax + grow, r.yMax + grow);

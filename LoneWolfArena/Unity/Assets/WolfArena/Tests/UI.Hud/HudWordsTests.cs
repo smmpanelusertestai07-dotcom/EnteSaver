@@ -633,7 +633,7 @@ namespace WolfArena.UI.Hud.Tests
             side.Mate.KnockedNow = false;
             side.Me.KnockedNow = true;
             side.Me.KnockHpNow = 55f;
-            Wait(0.1);
+            Wait(0.25);                                          // (what he cannot use is gone by then, the gun's panel too)
             Clear("knocked", false, "BLEEDING OUT", "KNOCKED");
             side.All[2].RevivingNow = side.Me;
             side.Team.ReviveNow[side.Me] = 0.3f;
@@ -722,8 +722,10 @@ namespace WolfArena.UI.Hud.Tests
                 bool shown = ci.Calls.Exists(k => k.Op == "draw_texture_rect" && k["texture"] != null && tile.Contains(((Rect)k["rect"]).center)
                     || k.Op == "draw_string" && tile.Contains((Vector2)k["pos"]));
                 Assert.That(shown, when + ": tile " + (i + 1) + " is empty");
-                bool line = ci.Calls.Exists(k => k.Op == "draw_rect" && Mathf.Abs(((Rect)k["rect"]).x - tile.x) < 0.01f
-                    && Mathf.Abs(((Rect)k["rect"]).yMax - tile.yMax) < 0.01f && Mathf.Abs(((Rect)k["rect"]).width - tile.width) < 0.01f);
+                // (across its foot, from beside the cut corner)
+                bool line = ci.Calls.Exists(k => k.Op == "draw_rect" && Mathf.Abs(((Rect)k["rect"]).xMax - tile.xMax) < 0.01f
+                    && Mathf.Abs(((Rect)k["rect"]).yMax - tile.yMax) < 0.01f && ((Rect)k["rect"]).width > tile.width * 0.8f
+                    && ((Rect)k["rect"]).height < tile.height * 0.15f);
                 Assert.That(line, Is.EqualTo(i == held), when + ": the line under tile " + (i + 1));
             }
         }

@@ -1084,22 +1084,22 @@ namespace WolfArena.UI
                     new Vector2(r.xMax + 30f, r.y + r.height * 0.82f), "WATER: YOU LOSE HP");
             }
 
-            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture each
-            /// one fills, in shares of it: they stand on the ground by it.</summary>
+            /// <summary>The signs on the wall's drawing, those of the match's own buttons, and the part of its (square) picture that is
+            /// drawn, in shares of it: all that is on it, of the low fighter's the man without the arrow over him.</summary>
             public static readonly (string name, Rect part) BAGS = ("v_wall", Part(10, 33, 183, 159, 192)),
-                LOW = ("stance_crouch", Part(32, 15, 224, 241, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
+                LOW = ("stance_crouch", Part(71, 69, 216, 243, 256)), KIT = ("v_medkit", Part(21, 18, 171, 162, 192));
 
             static Rect Part(int x0, int y0, int x1, int y1, float side) => Rect.MinMaxRect(x0 / side, y0 / side, x1 / side, y1 / side);
 
-            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on, looking the other way when `turned`; where it is.</summary>
-            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col, bool turned = false)
+            /// <summary>`sign` on the ground `g`, `high` px high, from `left` on; where it is.</summary>
+            static Rect Stand(ICanvas2D ci, (string name, Rect part) sign, float left, float g, float high, Color col)
             {
                 Rect part = sign.part;
-                float side = high / part.height;
-                var at = new Rect(left, g - high, side * part.width, high);
+                var at = new Rect(left, g - high, high * part.width / part.height, high);
                 Texture picture = HudDraw.Tex(sign.name);
-                if (picture != null)                               // (a negative width: the picture mirrored, Godot's own rule)
-                    ci.DrawTextureRect(picture, new Rect(at.x - side * (turned ? 1f - part.xMax : part.x), at.y - side * part.y, turned ? -side : side, side), col);
+                if (picture != null)
+                    ci.DrawTextureRectRegion(picture, at, new Rect(part.x * picture.width, part.y * picture.height, part.width * picture.width,
+                        part.height * picture.height), col);
                 return at;
             }
 
@@ -1109,7 +1109,7 @@ namespace WolfArena.UI
                 ci.DrawRect(new Rect(r.x + 6f, g, r.width - 12f, r.yMax - g - 6f), UiKit.CARD);
                 // from the left: a medkit, the fighter low behind the wall, the wall of sand bags
                 Rect kit = Stand(ci, KIT, r.x + 18f, g, tall * 0.24f, HudDraw.HEAL_GREEN);
-                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE, true);
+                Rect low = Stand(ci, LOW, kit.xMax + 10f, g, tall * 0.66f, HudDraw.BLUE);
                 Rect wall = Stand(ci, BAGS, low.xMax + 6f, g, tall, UiKit.AMBER);
                 // shots from the right stop on it, one at each of its lower rows
                 for (int i = 0; i < 3; i++)

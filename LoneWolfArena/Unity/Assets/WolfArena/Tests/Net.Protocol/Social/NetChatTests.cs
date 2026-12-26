@@ -120,7 +120,9 @@ namespace WolfArena.Net.Protocol.Tests.Social
                 { "NEED BACKUP", "ENEMY HERE", "ON MY WAY", "FALL BACK", "COVER ME", "NICE ONE", "HOLD", "PUSH NOW" }));
             Assert.That(new[] { 108L, 109L, 110L, 111L }.Select(i => NetChat.QuickText(i)), Is.EqualTo(new[] { "THANKS", "SORRY", "ONE DOWN", "LOW HP" }));
             Assert.That(NetChat.QuickText(108.0), Is.EqualTo("THANKS"), "as the wire gives it");
-            Assert.That(NetChat.QuickText(NetChat.TEAM_BASE + NetChat.TEAM_QUICK.Count), Is.EqualTo(""), "a number nobody knows: dropped");
+            Assert.That(NetChat.TEAM_BASE + NetChat.TEAM_QUICK.Count, Is.EqualTo(NetChat.DOWN_HERE));
+            Assert.That(NetChat.QuickText(NetChat.DOWN_HERE), Is.EqualTo("DOWN HERE"), "CALL's own, not in the list");
+            Assert.That(NetChat.QuickText(NetChat.DOWN_HERE + 1), Is.EqualTo(""), "a number nobody knows: dropped");
         }
 
         [Test]

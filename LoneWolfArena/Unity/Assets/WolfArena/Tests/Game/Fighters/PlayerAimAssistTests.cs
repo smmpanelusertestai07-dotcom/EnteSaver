@@ -298,6 +298,15 @@ namespace WolfArena.Game.Tests
             p.HoldFire = false;
             p.SetLoadout("sniper");
             Bot b = BotAhead(metres);
+            for (int f = 0; f < 60; f++)                            // (drawn: the sign asks the man in the picture)
+            {
+                b.Model.Tick(GVec2.ZERO, WolfArena.Core.Rules.Motion.Stance.Stand, true, false, false, 1.0 / 60.0);
+                b.Model.Animate(1f / 60f);
+                b.Model.EvaluateGraph();
+                b.Model.UpdateSkeleton();
+            }
+            Assert.That(b.ZonesOnBones, Is.True);
+            Physics.SyncTransforms();
             p.ToggleAds();
             SettleAimAt(p, b.HeadPosition);
             p.Tick();
