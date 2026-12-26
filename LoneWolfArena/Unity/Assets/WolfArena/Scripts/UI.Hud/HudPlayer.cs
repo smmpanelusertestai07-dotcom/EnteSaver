@@ -238,6 +238,8 @@ namespace WolfArena.UI.Hud
         public bool Healing => Read(M.Healing, c => c.Healing, false);
         public float HealProgress() => Read(M.HealProgress, c => c.HealProgress(), 0f);
         public int Medkits => Read(M.Medkits, c => c.Medkits, 0);
+        /// He stands in the water: no med kit is begun there.
+        public bool InFlood => view != null && view.InFlood;
         public int Shields => Read(M.Shields, c => c.Shields, 0);
         public int Grenades => Read(M.Grenades, c => c.Grenades, 0);
         public string ReadyItem => Read(M.ReadyItem, c => c.ReadyItem, "") ?? "";

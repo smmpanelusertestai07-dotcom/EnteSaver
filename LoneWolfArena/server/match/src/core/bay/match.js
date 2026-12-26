@@ -8,7 +8,7 @@ import { LAYER_WORLD } from '../world.js';
 import { DT, MAPS, Match, RESULT_REASON, STATUS, ticksOf } from '../rules.js';
 import { BAY_MAP, BAY_WORLD, regionAt } from './map.js';
 import { BayLoot, CARRY, HELMET, KIND, LIST, REACH, ROUNDS_MAGS, VEST } from './loot.js';
-import { BayWater, LAST_S, costOf, mayRun, wade, wetAfter } from './water.js';
+import { BayWater, HIP, LAST_S, costOf, mayRun, wade, wetAfter } from './water.js';
 
 MAPS[BAY_MAP] = BAY_WORLD;
 export const PLACES = BAY_WORLD.landings.length;
@@ -139,15 +139,16 @@ export class BayMatch extends Match {
     this._conclude(winner ? winner.team : NONE, RESULT_REASON.ROUNDS);
   }
 
-  /** The water round a man: his pace in it, and what it costs him after three seconds. */
+  /** The water round a man: his pace in it, what it costs him after three seconds, and no med kit where it is that deep. */
   _wade(f, t) {
     const b = f.m.body;
     f.depth = Math.max(0, this.water.level(regionAt(b.x, b.z), t) - b.y);
+    f.inFlood = f.depth > HIP;
     f.m.ruleSpeed = wade(f.depth);
     f.wet = wetAfter(f.wet, f.depth, DT);
     f.outside = f.wet;
     const cost = costOf(f.wet);
-    if (cost > 0 && f.depth > 0) {
+    if (cost > 0 && f.inFlood) {
       const dealt = C.takeDamage(this, f, cost * DT, C.ZONE.STORM, null, C.CAUSE.ZONE);
       if (dealt > 0) f.zoneHurt += dealt;
     }

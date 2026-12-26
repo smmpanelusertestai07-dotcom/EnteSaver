@@ -897,7 +897,8 @@ NEW IN UNITY, no Godot source: MONSOON BAY's match, twenty men on the big map ag
   THE WATER   Core.Rules/Bay/BayWater.cs: nine places behind dykes break one after the other in an order drawn from the match's
     number, each told 45 s before; the river rises in four steps, and from 600 s on until no roof is dry. The same numbers as the
     match server's (Goldens/Match/bay_water.json); in a match on the phone alone the side farthest from the last ones goes first
-    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost).
+    (BayWater.Fair). Water over the knee slows, deep water takes HP (BayWater.Wade, Cost), and where it does no med kit is begun and
+    its bite ends one going on, as in the hall's flood (FighterBase.InFlood; core/bay/match.js _wade).
   THE MEN   Core.Rules/Bay/BayRules.cs (BayTown, BayMan): what each knows and wants, his way (BayWays.cs: over the map's way
     points, one way looked for in a tick), and how two who are far from the player settle a fight (Strength). Game/Bay/BayBots.cs
     and BayMatchBots.cs: the four to six nearest have their whole bodies with the hall bots' eyes, aim and mistakes, those within

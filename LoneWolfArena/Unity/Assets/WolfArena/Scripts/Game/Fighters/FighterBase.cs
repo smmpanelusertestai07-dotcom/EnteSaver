@@ -659,7 +659,8 @@ namespace WolfArena.Game
             PlaceHitZones(0.0);
         }
 
-        /// <summary>He stands in the flood outside the zone (Arena.UpdateZone, each tick): no med kit there.</summary>
+        /// <summary>He stands in the flood outside the zone (Arena.UpdateZone, each tick), on the big map in deep water (BayWade): no
+        /// med kit there.</summary>
         public bool InFlood { get; set; }
 
         /// <summary>

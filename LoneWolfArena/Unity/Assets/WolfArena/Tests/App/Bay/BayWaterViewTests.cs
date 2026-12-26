@@ -95,6 +95,34 @@ namespace WolfArena.App.Tests
             Assert.AreEqual("zone", match.You.LastHitCause);
         }
 
+        [UnityTest]
+        public IEnumerator NoMedKitIsBegunInDeepWaterAndItsFirstBiteStopsOne()
+        {
+            Player you = match.You;
+            GVecPlace(BayPlaces.Of(match.World.Map, match.Water.Order[0]));
+            you.SetMedkits(3);
+            for (int i = 0; i < 5; i++)
+                yield return new WaitForFixedUpdate();
+            you.TakeDamage(100.0, "body", null, you.transform.position, "fall");
+            you.UseMedkit();
+            Assert.IsTrue(you.Healing, "on dry ground");
+            Assert.IsFalse(you.InFlood);
+            match.ClockTo(215.0);
+            int ticks = 0;
+            while (you.Healing && ticks++ < 60 * 5)
+                yield return new WaitForFixedUpdate();
+            Assert.That(ticks / 60.0, Is.InRange(2.8, 3.3), "s in deep water until its bite stops the kit (a whole one takes 4)");
+            Assert.AreEqual(2, you.Medkits);
+            Assert.IsTrue(((IHudPlayerView)you).InFlood, "the screen is not told");
+            you.UseMedkit();
+            Assert.IsFalse(you.Healing, "a kit is begun in deep water");
+            GVecPlace(BayPlaces.Of(match.World.Map, match.Water.Order[8]));
+            for (int i = 0; i < 3; i++)
+                yield return new WaitForFixedUpdate();
+            you.UseMedkit();
+            Assert.IsTrue(you.Healing, "on dry ground again");
+        }
+
         // on the floor of a place, under the open sky: a way point of its floor with no roof over it
         void GVecPlace(BayPlace p)
         {

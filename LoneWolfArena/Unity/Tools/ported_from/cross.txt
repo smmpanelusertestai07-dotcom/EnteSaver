@@ -139,7 +139,7 @@ NEW IN UNITY, no Godot source (the game's own look): WHERE THE WORDS STAND, AND 
   health line for 1.2 s, a teal edge of 0.25 that is gone in 0.5 s, a buzz of 40 ms (80 at the knock) with VIBRATION's row for damage.
   On his feet the edge of low health is 0.14 of the height deep and 0.18 with 0.10 of a beat (0.24; 0.26 with 0.12); a hit's stays.
   MEDKIT with nothing to heal says HEALTH IS FULL for 0.9 s, by NO ROOM's rule: over its own button (HUD.Plates.cs ShortWord;
-  HudNoRoomTests).
+  HudNoRoomTests). In the water, where none is begun (InFlood), it says NO MED KIT IN THE WATER and looks like a button with nothing to do.
   Tests: Tests/UI.Hud/HudWordsTests.cs, HudInfoTests.cs (TheDeathCardEndsBeforeTheHpIconsOnEveryAspect,
   TheBandsColourTellsHowItEnded, TheNextRoundsBandHasBothSidesColours), HudTeamTests.cs (MyFallIsToldOnceByItsCard),
   HudTouchTests.cs, HudDownTests.cs, HudButtonsTests.cs.

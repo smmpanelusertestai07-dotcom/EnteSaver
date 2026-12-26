@@ -2,7 +2,7 @@
 // out one by one, and the last one standing has won; and what each phone is told meanwhile.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { C, KICK, PHASE, S, encodeClient, decodeClient, encodeServer, decodeServer, q } from '../src/core/codec.js';
+import { BTN, C, KICK, PHASE, S, encodeClient, decodeClient, encodeServer, decodeServer, q } from '../src/core/codec.js';
 import { BAY_WORLD, fieldAt } from '../src/core/bay/map.js';
 import { BayLoot, KIND } from '../src/core/bay/loot.js';
 import { LOOK_S } from '../src/core/bay/match.js';
@@ -140,6 +140,33 @@ test('the water: told 45 seconds before, slower in it, HP after three seconds, t
   assert.equal(m.phase, PHASE.END, 'nobody waits for ever');
   assert.ok((m.tick - m.fightStart) / 60 < LAST_S - 60, 'the water ends it, not the clock');
   assert.equal(phones[1].last(S.RESULT).winner, 1, 'the last one dry');
+});
+
+test('no med kit in the water: none is begun in it, its bite stops one, and out of it nothing more is paid', () => {
+  const x = fight(2), { m, phones, host, room } = x, f = m.fighters[0], f0 = m.water.order[0];
+  const spot = BAY_WORLD.loot.find((l) => l.y < 2.6 && fieldAt(l.x, l.z) === f0);
+  put(f, spot.x, spot.y + 0.05, spot.z);
+  Object.assign(f, { medkits: 3, hp: 60 });
+  let pressed = false;
+  const heal = (ticks) => { pressed = false; play(host, room, phones, ticks, (ph) => (ph.welcome.you === 0 && !pressed ? ((pressed = true), { buttons: BTN.HEAL }) : {})); };
+  const deep = (metres) => { m.fightStart = m.tick - Math.round((m.water.breakAt[f0] + (metres + f.m.body.y - 2) / 0.17) * 60); };
+  heal(12);
+  assert.ok(f.healing, 'on dry ground');
+  deep(1);
+  play(host, room, phones, 170);
+  assert.ok(f.healing && f.medkits === 2, 'the water costs nothing yet');
+  play(host, room, phones, 20);
+  assert.ok(!f.healing, 'its first bite stops it');
+  heal(12);
+  assert.ok(!f.healing && f.medkits === 2, 'and none is begun in it');
+  deep(0.3);
+  play(host, room, phones, 2);
+  const hp = f.hp;
+  assert.ok(f.wet > 3 && f.depth > 0.1 && f.depth < 0.9, `${f.depth} m deep`);
+  play(host, room, phones, 60);
+  assert.equal(f.hp, hp, 'to the knees in it nothing is paid any more');
+  heal(12);
+  assert.ok(f.healing);
 });
 
 test('things: walked over and had, a gun changed only when asked for, dropped, never two for one', () => {

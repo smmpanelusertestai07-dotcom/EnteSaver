@@ -66,5 +66,7 @@ namespace WolfArena.Game
         Vector3[] GrenadeArc();
         /// arc_normal: the surface the last GrenadeArc() ends on (Unity space, unit length).
         Vector3 ArcNormal { get; }
+        /// [Unity only] He stands in the water where no med kit is begun (FighterBase.InFlood; online as the room has it).
+        bool InFlood => false;
     }
 }

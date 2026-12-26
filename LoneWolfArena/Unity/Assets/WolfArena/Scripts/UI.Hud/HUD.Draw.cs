@@ -590,7 +590,7 @@ namespace WolfArena.UI.Hud
                 case ITEM_USE:
                     return !player.HoldFire;
                 case "medkit":
-                    return player.Medkits > 0;
+                    return player.Medkits > 0 && (player.Healing || !player.InFlood);
                 case "wall":
                     return player.Shields > 0;
                 case "grenade":
@@ -769,7 +769,7 @@ namespace WolfArena.UI.Hud
 
         /// Whether a medkit would help now: on his feet, a kit left, half his health or more gone and none in use.
         bool KitInvites() => player != null && !editorMode && player.Alive && !Down() && !player.Healing && player.Medkits > 0 &&
-            player.Hp <= player.HpMax * KIT_LIFE;
+            player.Hp <= player.HpMax * KIT_LIFE && !player.InFlood;
 
         /// A round button's disc and glyph (HudDraw.Ground and Sign), `press` of it under the thumb; paler where the control has nothing
         /// to do now.
