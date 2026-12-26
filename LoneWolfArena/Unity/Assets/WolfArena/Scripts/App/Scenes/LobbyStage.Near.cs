@@ -29,9 +29,10 @@ namespace WolfArena.App
             ("crate", new Vector3(6.1f, 0f, -7f), 14f, false), ("barrel", new Vector3(5f, 0f, -6.9f), 0f, false), ("barrel", new Vector3(5.35f, 0f, -6.2f), 0f, false),
         };
 
-        /// <summary>What the goods are made of: a crate's boards and its frame, a drum, and the containers' steel and seals.</summary>
+        /// <summary>What the goods are made of: a crate's boards and its frame, a drum (blue in the yard, brick red under the
+        /// lamp, whose warm light a blue one would swallow), and the containers' steel and seals.</summary>
         public static readonly Color NEAR_BOARDS = new Color(0.93f, 0.66f, 0.40f), NEAR_FRAME = new Color(0.76f, 0.52f, 0.30f),
-            NEAR_DRUM = new Color(0.16f, 0.50f, 0.80f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
+            NEAR_DRUM = new Color(0.16f, 0.50f, 0.80f), NEAR_DRUM_INSIDE = new Color(0.80f, 0.38f, 0.28f), NEAR_STEEL = new Color(0.36f, 0.40f, 0.42f), NEAR_SEAL = new Color(0.12f, 0.14f, 0.15f);
 
         /// <summary>The lamp under the container's roof: its colour, how strong it is, and where it hangs (the container's own space): a
         /// tube along its middle, for its light four points of it.</summary>
@@ -111,7 +112,7 @@ namespace WolfArena.App
                 for (int k = 0; prop.mesh != null && k < prop.names.Length; k++)
                 {
                     string of = GStr.ToLower(prop.names[k]);
-                    Color c = of == "wood" ? NEAR_BOARDS : of == "wooddark" ? NEAR_FRAME : of == "paint" ? NEAR_DRUM : NEAR_STEEL;
+                    Color c = of == "wood" ? NEAR_BOARDS : of == "wooddark" ? NEAR_FRAME : of == "paint" ? (g.inside ? NEAR_DRUM_INSIDE : NEAR_DRUM) : NEAR_STEEL;
                     goods.Add(prop.mesh, k, at, c);
                     if (g.inside)
                         LightGoods(light, prop.mesh, k, stands, Placed(g.at, g.yaw), c);
