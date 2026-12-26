@@ -47,6 +47,20 @@ const MASK_SHOT = LAYER_WORLD | LAYER_SHIELD; // (fighters' hit shapes are teste
 const ASSIST = PLAYER.ASSIST;
 const MAGNET_KEEP = 0.1;                 // player.gd _magnet_dir
 const SPRING_MARGIN = 0.08;              // player.gd's SpringArm3D margin
+
+/**
+ * Where the view hangs whose line a shot goes along (m; the phone's PlayerCamera.cs has the same numbers): DIST behind its pivot, and the pivot
+ * SIDE right of the eyes (SIDE_ADS aiming) and viewRaise over them + 0.02. It is at his head's height while he stands: over a wall that hides
+ * him he sees no more than he shows.
+ */
+export const VIEW = { DIST: 3, SIDE: 0.48, SIDE_ADS: 0.42, RAISE_CROUCH: 0.22, RAISE_PRONE: 0.09 };
+
+/** How far over the eyes (+ 0.02) the view's pivot is while they are `eye` up: 0 standing, RAISE_CROUCH crouched, RAISE_PRONE lying, on the way between. */
+export function viewRaise(eye) {
+  const { EYE_HEIGHT: stand, CROUCH_EYE: low, PRONE_EYE: flat } = FIGHTER;
+  return eye >= low ? VIEW.RAISE_CROUCH * clamp((stand - eye) / (stand - low), 0, 1)
+    : VIEW.RAISE_PRONE + (VIEW.RAISE_CROUCH - VIEW.RAISE_PRONE) * clamp((eye - flat) / (low - flat), 0, 1);
+}
 const MUZZLE_GAP = 0.12;
 /** The way from the gun to the point under the crosshair is checked against the map and the walls alone (true: a fighter in it stops the shot too). */
 const COVER_RAY_MEETS_FIGHTERS = false;
@@ -690,9 +704,9 @@ export function newRig() {
 
 /**
  * player.gd's rig for this fighter now: the view (the aim plus the room's recoil), the
- * camera's pivot (the eye, on its way to its stance's height as the camera is, + 0.02, CAM_SHOULDER right and CAM_RAISE up in the view's axes; 0.42 / 0.1
- * aiming; none in a sniper scope; kept out of walls), the camera (the spring arm straight back:
- * CAM_DIST, ADS_DIST aiming, x 0.9 prone, 0.05 scoped, short of a wall), the shot's start (on the
+ * camera's pivot (the eye, on its way to its stance's height as the camera is, + 0.02, VIEW.SIDE right and viewRaise up in the view's axes; SIDE_ADS
+ * right aiming; none in a sniper scope; kept out of walls), the camera (the spring arm straight back:
+ * VIEW.DIST, ADS_DIST aiming, x 0.9 prone, 0.05 scoped, short of a wall), the shot's start (on the
  * view's line, level with the eye) and the eye. Into rig.
  */
 export function aimRig(world, f, rig) {
@@ -702,8 +716,8 @@ export function aimRig(world, f, rig) {
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const vx = -sy * cp, vy = sp, vz = -cy * cp;
   const scoped = f.ads && f.weapon().def.scope === 'sniper';
-  const sx = scoped ? 0 : f.ads ? 0.42 : PLAYER.CAM_SHOULDER;
-  const su = scoped ? 0 : f.ads ? PLAYER.CAM_RAISE * 0.5 : PLAYER.CAM_RAISE;
+  const sx = scoped ? 0 : f.ads ? VIEW.SIDE_ADS : VIEW.SIDE;
+  const su = scoped ? 0 : viewRaise(eye);
   // right (cos y, 0, -sin y) and the view's up (sin y sin p, cos p, cos y sin p)
   let px = cy * sx + sy * sp * su, py = cp * su, pz = -sy * sx + cy * sp * su;
   const rx = b.x, ry = b.y + eye + 0.02, rz = b.z;
@@ -713,7 +727,7 @@ export function aimRig(world, f, rig) {
     px *= k; py *= k; pz *= k;
   }
   const ox = rx + px, oy = ry + py, oz = rz + pz;
-  let arm = scoped ? 0.05 : f.ads ? PLAYER.ADS_DIST : PLAYER.CAM_DIST;
+  let arm = scoped ? 0.05 : f.ads ? PLAYER.ADS_DIST : VIEW.DIST;
   if (!scoped && f.m.stance === PRONE) arm *= 0.9;
   if (world.raycast(ox, oy, oz, -vx, -vy, -vz, arm + PLAYER.CAM_RADIUS + SPRING_MARGIN, MASK_SIGHT, _hit)) {
     arm = clamp(_hit.t - PLAYER.CAM_RADIUS - SPRING_MARGIN, 0, arm);

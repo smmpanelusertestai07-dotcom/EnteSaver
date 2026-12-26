@@ -105,7 +105,7 @@ namespace WolfArena.Game
                 livingPitchAdd = PitchAdd;
                 return false;
             }
-            double dist = alive ? SpringFor(prone, ads, Scoped) : watch != null ? CAM_DIST : OUT_DIST;
+            double dist = alive ? SpringFor(prone, ads, Scoped) : watch != null ? SpringFor(false) : OUT_DIST;
             if (watch != null)
                 OutFrame(watch.transform.position, watch.EyeHeightNow + 0.02, true, cut, !victory, watch.AimYawNow, watch.AimPitch,
                     dist, ads, delta);
@@ -126,7 +126,7 @@ namespace WolfArena.Game
                 armYaw = yaw;                      // (no view before this one, a match come back to while out: along the aim)
             Scoped = Sighted = false;              // (fighter.gd die: the sight is down)
             OutFrame(feet, watching ? eyeHeight + 0.02 : OUT_CAM_Y, watching, cut, turns, yaw, pitch,
-                watching ? CAM_DIST : OUT_DIST, false, delta);
+                watching ? SpringFor(false) : OUT_DIST, false, delta);
         }
 
         /// <summary>
@@ -182,13 +182,15 @@ namespace WolfArena.Game
                 Turn(shoulder, (float)dist, cut, delta);
             Quaternion view = WayView(wayNow);
             Vector3 want = shoulder;
+            raised = scoped ? Vector3.zero : new Vector3(0f, (float)Raise(camY - 0.02), 0f);
             bool walled = false;
-            if (want != Vector3.zero)
+            if (want + raised != Vector3.zero)
             {
-                float safe = CastMotion(rigPosition, view * Unity(want));
+                float safe = CastMotion(rigPosition, view * Unity(want + raised));
                 if (safe < 1f)
                 {
                     want *= safe;
+                    raised *= safe;
                     walled = true;
                 }
             }
@@ -196,7 +198,7 @@ namespace WolfArena.Game
                 pivot = want;
             else
                 pivot = Vector3.LerpUnclamped(pivot, want, (float)rate);
-            springOrigin = StartFor(view * Unity(pivot));
+            springOrigin = StartFor(view * Unity(pivot + raised));
             springBack = view * Vector3.back;
             armYaw = outYaw - wayNow.y * DegToRad;
             armPitch = outPitch - wayNow.x * DegToRad;
@@ -240,7 +242,7 @@ namespace WolfArena.Game
         float RoomOn(Vector2 w, Vector3 shoulder, float reach)
         {
             Quaternion view = WayView(w);
-            Vector3 step = view * Unity(shoulder);
+            Vector3 step = view * Unity(shoulder + new Vector3(0f, (float)Raise(camY - 0.02), 0f));
             Vector3 start = StartFor(step * CastMotion(rigPosition, step));
             Vector3 back = view * Vector3.back;
             float room = Mathf.Min(Contact(start, back, reach, CAM_RADIUS), LineFrom(start, back, reach));

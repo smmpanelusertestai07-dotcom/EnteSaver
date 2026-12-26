@@ -713,8 +713,9 @@ COMBAT (all on the room)
   stance_lock, ammo; an empty magazine starts the reload instead); lying, only once the lying body
   has turned to within 0.6 rad of the aim (PRONE_FIRE_CONE: the gun would point back along the
   body; a FIRE held meanwhile waits, and with the turn blocked no shot goes). The ray is
-  player.gd's: from the camera's pivot (feet + eye height + 0.02, then CAM_SHOULDER right and
-  CAM_RAISE up in the view's axes, 0.42 / 0.1 with ADS, 0 in a scope, kept out of walls) along the
+  the phone's view: from the camera's pivot (feet + eye height + 0.02, then 0.48 right, 0.42 with
+  ADS, and up in the view's axes by 0 standing, 0.22 crouched, 0.09 lying, on the way with the eye
+  height between them (combat.js VIEW, viewRaise); 0 in a scope; kept out of walls) along the
   aim plus the room's recoil, starting level with the eye. The room adds the spread
   (current_spread: hip / ADS, moving, in the air, crouch x 0.75, prone x 0.6, plus the bloom) with
   its own random numbers, which no phone knows, then traces every pellet against the map, the
@@ -867,7 +868,7 @@ rooms there while MATCH_CF_URL and the MATCH binding are set and the runtime set
 INTEREST (what each phone is sent; nothing about a hidden enemy)
 - Teammates: always (position, state, HP), seen or not.
 - Enemies: only while SEEN: a clear line (against the map's boxes and the shield walls) from your
-  eye or from your camera (player.gd's rig: the pivot and CAM_DIST behind it) to the enemy's head,
+  eye or from your camera (the view's rig: the pivot and 3 m behind it) to the enemy's head,
   chest, feet or either side of its chest (0.4 m), or to the same points 0.1 s ahead along its run
   (so nobody pops out of a corner late). Once seen it stays sent for 0.5 s after the last clear
   line. No field of view test (the camera can turn in one frame), but a range of 300 m. The first

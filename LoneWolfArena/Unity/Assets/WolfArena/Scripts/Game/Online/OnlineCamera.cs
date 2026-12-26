@@ -185,7 +185,7 @@ namespace WolfArena.Game.Online
             rig.PitchAdd = s.RecoilPitchDeg * Deg;
             rig.SyncAim(s.Yaw + s.RecoilYawDeg * Deg, s.Pitch);
             rig.CameraRay(out camera, out forward);
-            camera += GodotSpace.ToUnity(s.At) + Vector3.up * (float)(s.Eye + 0.02) - rig.RigPosition;
+            camera += GodotSpace.ToUnity(s.At) + Vector3.up * (float)(s.Eye + 0.02) - rig.RigPosition + rig.RaisedMore(s.Eye);
             return true;
         }
 

@@ -279,7 +279,7 @@ namespace WolfArena.Game.Online.Tests
             OnlineGun sniper = OnlineGuns.Of("sniper");
             eye.Show(feet, MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
             Transform cam = eye.ViewCamera.transform;
-            Assert.That(cam.position.y, Is.EqualTo(1.82f).Within(1e-4f), "the first frame: at rest at once");
+            Assert.That(cam.position.y, Is.EqualTo(1.62f).Within(1e-4f), "the first frame: at rest at once");
             eye.Show(feet, 1.45, MatchStance.Crouch, 0, 0, 0, 0, false, sniper, Frame);
             Assert.That(cam.position.y, Is.EqualTo(1.67f).Within(1e-4f), "as high as the eye is on its way down (MatchOwnFighter.Eye), at once");
             for (int i = 0; i < 60; i++)
@@ -291,7 +291,7 @@ namespace WolfArena.Game.Online.Tests
             Assert.That(eye.ViewCamera.fieldOfView, Is.InRange(15f, 40f), "and out again smoothly");
             eye.Cut();
             eye.Show(new GVec3(10f, 0f, 0f), MatchStance.Stand, 0, 0, 0, 0, false, sniper, Frame);
-            Assert.That(Vector3.Distance(cam.position, new Vector3(10.55f, 1.82f, -3.25f)), Is.LessThan(1e-3f), "a cut: at once");
+            Assert.That(Vector3.Distance(cam.position, new Vector3(10.48f, 1.62f, -3f)), Is.LessThan(1e-3f), "a cut: at once");
             Assert.That(eye.ViewCamera.fieldOfView, Is.EqualTo(60f).Within(1e-3f));
         }
 
@@ -511,13 +511,14 @@ namespace WolfArena.Game.Online.Tests
             }
         }
 
-        // the hip's view at rest: over the fighter's feet, `eyes` up, 0.55 to the right, 0.2 up and 3.25 back, `nearer` less where he is low
+        // the hip's view at rest: over the fighter's feet, `eyes` up, 0.48 to the right and 3 back, higher over his eyes and `nearer` less where he is low
         static void AtRest(Transform cam, MatchOwnFighter own, double eyes, double yaw, double pitch, float nearer = 0f)
         {
             Vector3 forward = Forward(yaw, pitch);
             var right = new Vector3((float)Math.Cos(yaw), 0f, (float)Math.Sin(yaw));
             Vector3 up = Vector3.Cross(forward, right);
-            Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.55f + up * 0.2f - forward * (3.25f - nearer);
+            Vector3 want = new Vector3((float)own.X, (float)(own.Y + eyes + 0.02), -(float)own.Z) + right * 0.48f
+                + up * (float)PlayerCamera.Raise(eyes) - forward * (3f - nearer);
             Assert.That(Vector3.Distance(cam.position, want), Is.LessThan(0.002f), cam.position.ToString("F4") + ", not " + want.ToString("F4"));
             Assert.That(Vector3.Angle(cam.forward, forward), Is.LessThan(0.02f));
         }

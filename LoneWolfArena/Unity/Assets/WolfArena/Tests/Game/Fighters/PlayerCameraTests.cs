@@ -57,9 +57,10 @@ namespace WolfArena.Game.Tests
         {
             var c = Golden.Obj(golden["constants"]);
             Assert.That(PlayerCamera.CAM_HEIGHT, Is.EqualTo(Golden.F(c["CAM_HEIGHT"])));
-            Assert.That(PlayerCamera.CAM_SHOULDER, Is.EqualTo(Golden.F(c["CAM_SHOULDER"])));
-            Assert.That(PlayerCamera.CAM_RAISE, Is.EqualTo(Golden.F(c["CAM_RAISE"])));
-            Assert.That(PlayerCamera.CAM_DIST, Is.EqualTo(Golden.F(c["CAM_DIST"])));
+            // (where the view hangs now: TheViewStandsAtHisHeadsHeightThreeMetresBehindHim)
+            Assert.That(PlayerCamera.CAM_SHOULDER_OLD, Is.EqualTo(Golden.F(c["CAM_SHOULDER"])));
+            Assert.That(PlayerCamera.CAM_RAISE_OLD, Is.EqualTo(Golden.F(c["CAM_RAISE"])));
+            Assert.That(PlayerCamera.CAM_DIST_OLD, Is.EqualTo(Golden.F(c["CAM_DIST"])));
             Assert.That(PlayerCamera.CAM_RADIUS, Is.EqualTo(Golden.F(c["CAM_RADIUS"])));
             // (nearer than Godot's 0.45: down to there he is a drawing one looks through, CameraAtWallsTests)
             Assert.That(Golden.F(c["HEAD_CLEAR"]), Is.EqualTo(0.45f), "(ours: Thinning, never gone but for what is at the lens)");
@@ -100,13 +101,13 @@ namespace WolfArena.Game.Tests
             float yaw = Golden.F(pose["yaw"]);
             float pitch = Golden.F(pose["pitch"]);
             // the spring arm: it starts at the pivot and is this long (ADS_PIVOT and ADS_DIST aiming down the sight)
+            Feel.OldView = true;
             Golden.Near(Godot(PlayerCamera.PivotFor(ads, false)), Golden.G(pose["pivot"]), 1e-6f, name + " pivot");
             Assert.That(PlayerCamera.SpringFor(prone, ads, false), Is.EqualTo(Golden.F(pose["spring_length"])).Within(1e-5f),
                 name);
 
             // 2.5 s still at 60 frames a second from a standing start at the hip, as Godot made the pose: each frame
             // a physics tick (the spring arm's sweep), then the frame's camera
-            Feel.OldView = true;
             var rig = NewRig();
             if (ads)
                 rig.AdsFov = Golden.F(pose["ads_fov"]);
@@ -335,8 +336,8 @@ namespace WolfArena.Game.Tests
             Feel.OldView = true;
             var rig = NewRig();
             Assert.That(rig.CamY, Is.EqualTo(PlayerCamera.CAM_HEIGHT), "the rig starts at the standing height");
-            Assert.That(rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST));
-            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST));
+            Assert.That(rig.SpringLength, Is.EqualTo(PlayerCamera.CAM_DIST_OLD));
+            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST_OLD));
             rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, Dt);
             Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * (1.0 - Math.Exp(-10.0 / 60.0))).Within(1e-5));
             Assert.That(rig.SpringLength, Is.EqualTo(3.25 + (2.925 - 3.25) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5));
@@ -345,13 +346,13 @@ namespace WolfArena.Game.Tests
             rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, 0f);
             Assert.That(rig.CamY, Is.EqualTo(camY), "no time, no easing");
             Assert.That(rig.SpringLength, Is.EqualTo(spring));
-            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST), "the camera's length changes at the physics tick");
+            Assert.That(rig.HitLength, Is.EqualTo(PlayerCamera.CAM_DIST_OLD), "the camera's length changes at the physics tick");
             rig.ProcessSpring();
             Assert.That(rig.HitLength, Is.EqualTo(spring), "the tick's sweep: nothing behind, the whole spring");
             // the camera follows the drawn feet at once (the rig's height, the spring and the pivot ease)
             var feet = new Vector3(4f, 1f, -2f);
             rig.Follow(feet, 0.42f, 0f, 0f, Stance.Prone, false, 0f);
-            var expected = PlayerCamera.CameraPosition(feet + Vector3.up * (float)camY, PlayerCamera.ViewRotation(0f, 0f), spring);
+            var expected = PlayerCamera.CameraPosition(feet + Vector3.up * (float)camY, PlayerCamera.ViewRotation(0f, 0f), PlayerCamera.HIP_PIVOT_OLD, spring);
             Golden.Near(rig.Camera.transform.position, expected, 1e-5f, "the camera over the drawn feet");
             // aiming down the sight: the field of view and the pivot ease in
             rig.AdsFov = 50f;
@@ -359,7 +360,7 @@ namespace WolfArena.Game.Tests
             float k = (float)(1.0 - Math.Exp(-12.0 / 60.0));
             Assert.That(rig.Fov, Is.EqualTo(68.0 + (50.0 - 68.0) * (1.0 - Math.Exp(-14.0 / 60.0))).Within(1e-6));
             Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov));
-            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, k), 1e-6f,
+            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT_OLD, PlayerCamera.ADS_PIVOT_OLD, k), 1e-6f,
                 "the pivot eases to ADS_PIVOT");
         }
 
@@ -407,13 +408,47 @@ namespace WolfArena.Game.Tests
             var rig = NewRig();
             rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Prone, false, Dt);
             Assert.That(rig.CamY, Is.EqualTo(1.62 + (0.42 - 1.62) * (1.0 - Math.Exp(-22.0 / 60.0))).Within(1e-5), "the rig's height");
-            Assert.That(rig.SpringLength, Is.EqualTo(3.25 + (2.925 - 3.25) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5), "the arm");
+            Assert.That(rig.SpringLength, Is.EqualTo(3.0 + (2.7 - 3.0) * (1.0 - Math.Exp(-12.0 / 60.0))).Within(1e-5), "the arm");
+            Assert.That(rig.Pivot.y, Is.EqualTo(PlayerCamera.Raise(rig.CamY - 0.02)).Within(1e-5), "the pivot's height goes with his eyes', at once");
             rig.AdsFov = (float)PlayerCamera.SightFov(50.0);
             rig.Follow(Vector3.zero, 0.42f, 0f, 0f, Stance.Stand, true, Dt);
             Assert.That(rig.Fov, Is.EqualTo(60.0 + (43.52 - 60.0) * (1.0 - Math.Exp(-22.0 / 60.0))).Within(0.01), "the zoom");
             Assert.That(rig.Camera.fieldOfView, Is.EqualTo((float)rig.Fov));
-            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, (float)(1.0 - Math.Exp(-12.0 / 60.0))), 1e-6f,
-                "the pivot");
+            Golden.Near(rig.Pivot, Vector3.LerpUnclamped(PlayerCamera.HIP_PIVOT, PlayerCamera.ADS_PIVOT, (float)(1.0 - Math.Exp(-12.0 / 60.0)))
+                + new Vector3(0f, (float)PlayerCamera.Raise(rig.CamY - 0.02), 0f), 1e-6f, "the pivot");
+        }
+
+        // the height of the view over the ground and how far behind his shoulder it hangs, by the stance
+        [TestCase(Stance.Stand, FighterMotion.EYE_HEIGHT, 1.62f, 3f)]
+        [TestCase(Stance.Crouch, FighterMotion.CROUCH_EYE, 1.36f, 2.45f)]
+        [TestCase(Stance.Prone, FighterMotion.PRONE_EYE, 0.51f, 1.8f)]
+        public void TheViewStandsAtHisHeadsHeightThreeMetresBehindHim(Stance stance, double eye, float height, float behind)
+        {
+            var rig = NewRig();
+            for (int frame = 0; frame < 120; frame++)
+            {
+                rig.Follow(Vector3.zero, eye + 0.02, 0.0, 0.0, stance, false, Dt);
+                rig.SweepNow();
+            }
+            Golden.Near(rig.Camera.transform.position, new Vector3(0.48f, height, -behind), 1e-3f, stance + ": 0.48 m right of him");
+            // level, the crosshair's line passes beside his head while he stands and over it while he is low
+            Assert.That(rig.Pivot.x, Is.EqualTo(PlayerCamera.CAM_SHOULDER).Within(1e-4f));
+        }
+
+        [Test]
+        public void TheViewGoesDownWithHisEyesInOneMove()
+        {
+            Assert.That(PlayerCamera.Raise(FighterMotion.EYE_HEIGHT), Is.Zero);
+            Assert.That(PlayerCamera.Raise(FighterMotion.CROUCH_EYE), Is.EqualTo(PlayerCamera.RAISE_CROUCH).Within(1e-9));
+            Assert.That(PlayerCamera.Raise(FighterMotion.PRONE_EYE), Is.EqualTo(PlayerCamera.RAISE_PRONE).Within(1e-9));
+            double last = double.MaxValue;
+            for (double eye = 1.7; eye > 0.3; eye -= 0.01)
+            {
+                double height = eye + PlayerCamera.Raise(eye);
+                Assert.That(height, Is.LessThan(last), "his eyes " + eye + " up: the view only goes down on the way down");
+                Assert.That(last == double.MaxValue || last - height < 0.0125, "and in even steps");
+                last = height;
+            }
         }
 
         [Test]

@@ -15,7 +15,7 @@ import MAP from '../../../server/match/src/core/gen/map_cargo.js';
 import { World } from '../../../server/match/src/core/world.js';
 import { Mover, setStance, stepMove, doJump, setSprint } from '../../../server/match/src/core/motion.js';
 import * as C from '../../../server/match/src/core/combat.js';
-import { WEAPON_IDS, FIGHTER, PLAYER, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
+import { WEAPON_IDS, FIGHTER, SHIELD } from '../../../server/match/src/core/gen/weapons.js';
 
 const DEG = Math.PI / 180;
 const HOLDS = [['ar', 0], ['ar', 1], ['sks', 1], ['sniper', 0], ['sniper', 1]];
@@ -77,7 +77,7 @@ while (rows.length < ROWS) {
     const eye = [b.x - rig.cx, b.y + C.POSES[f.m.stance].eye + 0.02 - rig.cy, b.z - rig.cz];
     const along = eye[0] * d[0] + eye[1] * d[1] + eye[2] * d[2];
     const off = Math.hypot(eye[0] - along * d[0], eye[1] - along * d[1], eye[2] - along * d[2]);
-    const whole = ads && gun === 'sniper' ? 0 : ads ? Math.hypot(0.42, PLAYER.CAM_RAISE * 0.5) : Math.hypot(PLAYER.CAM_SHOULDER, PLAYER.CAM_RAISE);
+    const whole = ads && gun === 'sniper' ? 0 : Math.hypot(ads ? C.VIEW.SIDE_ADS : C.VIEW.SIDE, C.viewRaise(C.POSES[f.m.stance].eye));
     const moved = whole ? Math.min(off / whole, 1) : 1;
     if (moved < 0.999) pulled++;
     rows.push([f.m.stance, f.gunId, ads, b.x, b.y, b.z, yaw, pitch, rp, ry, rig.cx, rig.cy, rig.cz, ...d, moved].map(num));

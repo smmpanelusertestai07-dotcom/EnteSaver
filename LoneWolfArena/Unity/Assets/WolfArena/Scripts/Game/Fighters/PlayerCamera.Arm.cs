@@ -2,7 +2,7 @@
 // line a shot goes along (the match server's own rig: server/match combat.js aimRig, RoomRig here), so where the pivot stands
 // and which way the arm points belong to the aim, and nothing here touches them; the aim keeps the arm's own length too
 // (HitLength, CameraRay). Free is how far back on that line the CAMERA hangs: DrawnLength. The Godot game's jumped with the
-// spring arm's sweep, from 3.25 m to 0.4 m and back from one picture to the next, wherever an edge crossed the arm.
+// spring arm's sweep, from 3 m to 0.4 m and back from one picture to the next, wherever an edge crossed the arm.
 //  - IN FAST, OUT SOFTLY: a wall that comes between has the camera in front of it after ARM_IN_S; what changes slower than
 //    ARM_IN_SPEED (a step back towards a wall) is followed at once, so the wall never catches up with the camera; out again
 //    it swings, 98 % of the way in a quarter of a second, with a soft start and a soft end.
@@ -92,7 +92,7 @@ namespace WolfArena.Game
         Thinning own;
 
         /// <summary>How far behind the pivot the camera hangs in the picture (m).</summary>
-        public float DrawnLength { get; private set; } = CAM_DIST;
+        public float DrawnLength { get; private set; } = Dist;
 
         /// <summary>What is left out of one's own man in the picture: the camera is close to him, or he stands on the crosshair's line.</summary>
         public ref readonly Thinning Own => ref own;
@@ -334,7 +334,7 @@ namespace WolfArena.Game
         void Ahead(float s, out Vector3 origin, out Vector3 back)
         {
             Quaternion view = ViewRotation(armYaw + yawSpeed * s, armPitch + pitchSpeed * s, PitchAdd);
-            origin = rigPosition + rigSpeed * s + view * Unity(pivot);
+            origin = rigPosition + rigSpeed * s + view * Unity(pivot + raised);
             back = view * Vector3.back;
         }
 

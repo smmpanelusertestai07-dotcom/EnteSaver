@@ -8,8 +8,8 @@
 // low and nobody is there, and stands up a teammate who lies near by when all is quiet. It never throws a frag and
 // never puts up a wall. Stuck at something, it steps aside and takes another way.
 import { BTN, EV, NONE, PHASE, S, q } from '../src/core/codec.js';
-import { POSES, ZONE } from '../src/core/combat.js';
-import { FIGHTER, KIT, PLAYER, ROUND, SHIELD, WEAPONS } from '../src/core/gen/weapons.js';
+import { POSES, VIEW, ZONE } from '../src/core/combat.js';
+import { FIGHTER, KIT, ROUND, SHIELD, WEAPONS } from '../src/core/gen/weapons.js';
 import { LAYER_WORLD, MASK_SIGHT, World } from '../src/core/world.js';
 
 const HZ = 60;
@@ -32,8 +32,8 @@ export const AIM = {
   middle: { reaction: 0.68, error: 10, lag: 0.12, head: 0.4, burst: [3, 6], pause: 0.6, turn: 185, strafe: 0.65, hear: 38, first: 0.6, hold: 0.8 },
 };
 
-// how far right of the eye and above it the camera stands whose line a shot goes along (core/combat.js aimRig), m
-const HIP = [PLAYER.CAM_SHOULDER, PLAYER.CAM_RAISE], SIGHTS = [0.42, PLAYER.CAM_RAISE / 2], SCOPE = [0, 0];
+// how far right of the eye and above it the camera stands whose line a shot goes along (core/combat.js aimRig; they stand while they shoot), m
+const HIP = [VIEW.SIDE, 0], SIGHTS = [VIEW.SIDE_ADS, 0], SCOPE = [0, 0];
 
 /** bot.gd _range_band: how far away a gun of a class likes its enemy, m. */
 const BAND = { SG: [2.5, 7], SMG: [4, 12], PISTOL: [7, 18], DMR: [12, 26], SNIPER: [16, 32], MELEE: [0.8, 1.6], AR: [9, 22] };

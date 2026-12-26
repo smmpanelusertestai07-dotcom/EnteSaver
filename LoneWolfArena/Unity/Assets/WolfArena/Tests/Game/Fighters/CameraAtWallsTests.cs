@@ -376,7 +376,7 @@ namespace WolfArena.Game.Tests
             {
                 x = Mathf.Min(x + 5.6f * dt, 3f - PlayerCamera.CAM_SHOULDER);
                 Picture(rig, new Vector3(x, 0f, 0f), 0.0, 0.0, false, dt);
-                Assert.That(rig.DrawnLength, i < 21 ? Is.GreaterThan(3f) : Is.LessThan(PlayerCamera.CAM_DIST + 1e-3f), "picture " + i);
+                Assert.That(rig.DrawnLength, i < 21 ? Is.GreaterThan(PlayerCamera.CAM_DIST - 0.25f) : Is.LessThan(PlayerCamera.CAM_DIST + 1e-3f), "picture " + i);
             }
             Assert.That(rig.DrawnLength, Is.LessThan(1.2f), "stood behind the post: in front of it");
             Object.DestroyImmediate(post);
@@ -388,9 +388,9 @@ namespace WolfArena.Game.Tests
         // A crate or a barrel behind him is lower than the camera: it hides his legs, and the camera stays where it is, while he runs
         // at it backwards and while he stands with his back to it. `up`: the pitch he looks along.
         [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, 0.0)]
-        [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, 6.0)]
+        [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, 5.0)]
         [TestCase(1.2f, PlayerCamera.CAM_HEIGHT, -10.0)]
-        [TestCase(0.9f, PlayerCamera.CAM_HEIGHT, 13.0)]
+        [TestCase(0.9f, PlayerCamera.CAM_HEIGHT, 11.0)]
         [TestCase(1.2f, FighterMotion.CROUCH_EYE + 0.02, 0.0)]
         [TestCase(1.2f, FighterMotion.CROUCH_EYE + 0.02, -8.0)]
         [TestCase(0.9f, FighterMotion.CROUCH_EYE + 0.02, 5.0)]
@@ -669,7 +669,7 @@ namespace WolfArena.Game.Tests
                     took = t;
             });
             Assert.That(took, Is.InRange(0.05f, 0.135f), "nine tenths of the way (30 pictures a second: with the fourth)");
-            Assert.That(most, Is.LessThan(0.17f), "no jump");
+            Assert.That(most, Is.LessThan(0.57f * PlayerCamera.CROUCH_NEARER), "no jump");
         }
 
         [Test]
@@ -688,11 +688,11 @@ namespace WolfArena.Game.Tests
         }
 
         [Test]
-        public void HisFeetStayOverTheHealthBar()
+        public void HisFeetStayInThePicture()
         {
-            // its upper edge lies at 0.93 of the picture's height; looking up his feet may touch it
+            // crouched, the view 2.45 m behind him: level they stand just over the picture's lower edge, looking down well above it
             scene.SetActive(false);
-            foreach ((double pitch, float most) in new[] { (0.0, 0.93f), (-20.0, 0.93f), (20.0, 0.945f) })
+            foreach ((double pitch, float most) in new[] { (0.0, 0.99f), (-20.0, 0.93f) })
             {
                 PlayerCamera rig = NewRig(false);
                 Down(rig, Stance.Crouch, 1.5f, 1f / 60f, pitch * Mathf.Deg2Rad);

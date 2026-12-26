@@ -418,7 +418,7 @@ namespace WolfArena.Tour.Tests
             fwd = fwd.Normalized();
             GVec3 across = GVec3.UP.Cross(fwd);
             GVec3 eye = from + GVec3.UP * (float)FighterMotion.EYE_HEIGHT;
-            GVec3 cam = from + GVec3.UP * (PlayerCamera.CAM_HEIGHT + PlayerCamera.CAM_RAISE) + fwd.Cross(GVec3.UP) * PlayerCamera.CAM_SHOULDER
+            GVec3 cam = from + GVec3.UP * PlayerCamera.CAM_HEIGHT + fwd.Cross(GVec3.UP) * PlayerCamera.CAM_SHOULDER
                         - fwd * PlayerCamera.CAM_DIST;
             GVec3 chest = spot + chestOff;
             GVec3 head = spot + headOff;
