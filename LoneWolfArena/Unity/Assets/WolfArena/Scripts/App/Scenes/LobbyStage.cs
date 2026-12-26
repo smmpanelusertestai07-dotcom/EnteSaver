@@ -73,7 +73,7 @@ namespace WolfArena.App
         // ambient_light_source COLOR, "low, so white fabric keeps its folds and shading": the shade is cool. (Godot's energy is
         // 0.34: with it the shaded sides of the stacks were nearly black before the new sky)
         public static readonly Color AMBIENT = new Color(0.72f, 0.84f, 0.96f);
-        public const float AMBIENT_ENERGY = 0.45f;
+        public const float AMBIENT_ENERGY = 0.42f;
 
         // the floor: "polished concrete", a 240 m plane, its texture 42 times across ("about 5.7 m per tile")
         public const float FLOOR_SIZE = 240f;
@@ -125,7 +125,7 @@ namespace WolfArena.App
         // face_light())
         public static readonly Vector3 KEY_POS = new Vector3(3.1f, 4f, 2.7f);
         public static readonly Vector3 KEY_AT = new Vector3(0f, 1f, 0f);
-        public const float KEY_ENERGY = 1.2f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
+        public const float KEY_ENERGY = 0.88f, KEY_RANGE = 12f, KEY_ANGLE = 28f;     // (its attenuation: StageLight)
         public static readonly Color KEY_COLOR = new Color(1f, 0.96f, 0.90f);
         public static readonly Vector3 RIM_POS = new Vector3(-2.6f, 3f, -2.6f);
         public static readonly Vector3 RIM_AT = new Vector3(0f, 1.25f, 0f);
@@ -136,7 +136,7 @@ namespace WolfArena.App
         public const float RIM2_ENERGY = 5f, RIM2_RANGE = 10f, RIM2_ANGLE = 30f;
         public static readonly Color RIM2_COLOR = new Color(1f, 0.92f, 0.82f);
         public static readonly Vector3 FILL_POS = new Vector3(-1.6f, 1.5f, 2.6f);
-        public const float FILL_ENERGY = 0.65f, FILL_RANGE = 6f;
+        public const float FILL_ENERGY = 0.56f, FILL_RANGE = 6f;
         public static readonly Color FILL_COLOR = new Color(0.80f, 0.90f, 1f);
         public static readonly Vector3 FACE_LIGHT_POS = new Vector3(0.45f, 2.25f, 2.7f);
         public static readonly Vector3 FACE_LIGHT_AT = new Vector3(0f, PODIUM_TOP + 1.63f, 0f);
@@ -384,10 +384,10 @@ namespace WolfArena.App
         /// stage's surfaces have of it (Editor/Import/StageSkyBake.cs, to be run again when a value here changes: its test
         /// says so).</summary>
         public static Material SkyMaterial() =>
-            SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SUN_COLOR);
+            SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SUN_COLOR, SUN_ENERGY, SUN_TOWARD_GODOT);
 
-        /// <summary>The same sky in these colours.</summary>
-        public static Material SkyMaterial(Color top, Color horizon, float curve, Color groundHorizon, Color groundBottom, Color sun)
+        /// <summary>The same sky in these colours, with this sun in it (its direction as the Godot game counts).</summary>
+        public static Material SkyMaterial(Color top, Color horizon, float curve, Color groundHorizon, Color groundBottom, Color sun, float sunEnergy, Vector3 sunToward)
         {
             var sky = new Material(MapMaterials.LoadShader(MapMaterials.SkyShader)) { name = "LobbySky" };
             sky.SetVector("_SkyTop", Vec(top));
@@ -395,8 +395,8 @@ namespace WolfArena.App
             sky.SetVector("_GroundHorizon", Vec(groundHorizon));
             sky.SetVector("_GroundBottom", Vec(groundBottom));
             sky.SetVector("_Curves", new Vector4(0.6f / curve, 0.6f / GROUND_CURVE, 1f, 0f));
-            sky.SetVector("_SunColor", new Vector4(sun.r * SUN_ENERGY, sun.g * SUN_ENERGY, sun.b * SUN_ENERGY, 1f));
-            sky.SetVector("_SunToward", -GodotVec.ToUnity(SUN_TOWARD_GODOT).normalized);
+            sky.SetVector("_SunColor", new Vector4(sun.r * sunEnergy, sun.g * sunEnergy, sun.b * sunEnergy, 1f));
+            sky.SetVector("_SunToward", -GodotVec.ToUnity(sunToward).normalized);
             sky.SetVector("_SunShape", new Vector4(Mathf.Cos(SUN_ANGLE_MAX * Mathf.Deg2Rad), 1.6f / Mathf.Pow(SUN_CURVE, 1.4f), 0f, 0f));
             return sky;
         }

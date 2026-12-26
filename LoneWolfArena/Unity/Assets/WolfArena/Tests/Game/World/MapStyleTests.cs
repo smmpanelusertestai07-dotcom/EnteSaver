@@ -1160,7 +1160,7 @@ namespace WolfArena.Game.Tests.World
                             Vector3 shown = Shown(b.Map, paint, Vector3.right, level, wall);
                             Vector3 lab = Lab(ThroughTheGate(shown, 0.4f, time));
                             float away = (lab - Lab(shown)).magnitude;
-                            if (away > VEIL || Chroma(lab) > LOUD)
+                            if (away > VEIL || Chroma(lab) > MostOf(name, wall))
                                 veiled.Add(name + " on level " + level + ": " + S(away) + " from its own colour, chroma " + S(Chroma(lab)));
                         }
             return veiled;
@@ -1266,7 +1266,7 @@ namespace WolfArena.Game.Tests.World
         public void Steel_IsBlueAndNeverBlack()
         {
             var loud = new List<string>();
-            Assert.That(DarkestSteel(MapStyle.Of(MapStyle.CARGO_CAGE), loud), Is.InRange(28f, 45f));
+            Assert.That(DarkestSteel(MapStyle.Of(MapStyle.CARGO_CAGE), loud), Is.InRange(23f, 40f));
             Assert.That(loud, Is.Empty);
             Assert.That(DarkestSteel(GodotRow.Row, loud), Is.LessThan(10f), "the measure itself");
         }

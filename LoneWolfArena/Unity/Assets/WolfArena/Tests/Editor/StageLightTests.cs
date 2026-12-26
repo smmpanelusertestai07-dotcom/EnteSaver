@@ -87,7 +87,12 @@ namespace WolfArena.EditorTools.Tests
             }
         }
 
-        static Material GodotsSky() => LobbyStage.SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SunColor);
+        static Material GodotsSky() => LobbyStage.SkyMaterial(SKY_TOP, SKY_HORIZON, SKY_CURVE, GROUND_HORIZON, GROUND_BOTTOM, SunColor, SunEnergy, SunToward);
+
+        /// His sun's strength and the way it shines, as the golden has them: ours stands elsewhere.
+        static float SunEnergy => F(((GDict)L(Golden.Get("lights"))[0]).Get("energy"));
+
+        static Vector3 SunToward => V(((GDict)L(Golden.Get("lights"))[0]).Get("toward"));
 
         static Lamp[] Lamps()
         {
@@ -135,7 +140,7 @@ namespace WolfArena.EditorTools.Tests
                 Assert.That(Vector3.Distance(V(g.Get("at")), l.At), Is.LessThan(1e-5f), l.Name + ": its place");
                 float his = F(g.Get("energy"));
                 if (l.Name == "KeyLight")
-                    Assert.That(l.OurEnergy, Is.InRange(his * 0.44f, his * 0.52f), "half of his: the sun does the rest, and the white shirt keeps its folds");
+                    Assert.That(l.OurEnergy, Is.InRange(his * 0.34f, his * 0.42f), "well under half of his: the sun does the rest, and the white shirt keeps its folds");
                 else if (l.Name == "FillLight")
                     Assert.That(l.OurEnergy, Is.InRange(his * 1.3f, his * 1.7f), "... and his shaded side is not black");
                 else
@@ -463,7 +468,7 @@ namespace WolfArena.EditorTools.Tests
                 Vector3 at = V(plates[i]), normal = V(plates[i], 3);
                 Surface s = Of(L(materials[(int)F(L(plates[i])[6])]), normal, (camera - at).normalized);
                 Vector3 still = Vector3.Scale(Ambient, s.Diffuse) + extra(s, normal), key = Vector3.zero;
-                still += Vector3.Scale(LampOnto(s, -LobbyStage.SUN_TOWARD_GODOT.normalized, StageLight.SUN_SPECULAR), Light(SunColor, LobbyStage.SUN_ENERGY));
+                still += Vector3.Scale(LampOnto(s, -SunToward.normalized, StageLight.SUN_SPECULAR), Light(SunColor, SunEnergy));
                 foreach (Lamp l in lamps)
                 {
                     float arrives = Arrives(l, at, out Vector3 toLight);
