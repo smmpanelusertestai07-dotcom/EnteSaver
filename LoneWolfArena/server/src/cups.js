@@ -137,8 +137,8 @@ export function unitsOf(c, players) {
 
 /**
  * What a host's row says of the match g: {state: 'done', win, ra, rb, oa, ob, why} or {state: 'void', why: 'broken'}
- * (the server's own fault: it is played again). A VOID with only one side in the room: the other one never came, its
- * match is lost. A draw goes to who made more outs, then more damage; two sides that did nothing: nobody won. sides: who plays
+ * (the server's own fault: it is played again) or 'empty' (its lobby ran to its end and nobody ever came in: played again
+ * too, nextStep). A VOID with only one side in the room: the other one never came, its match is lost. A draw goes to who made more outs, then more damage; two sides that did nothing: nobody won. sides: who plays
  * for a and for b.
  */
 export function readReport(g, text, sides = [[g.a], [g.b]]) {
@@ -154,7 +154,7 @@ export function readReport(g, text, sides = [[g.a], [g.b]]) {
   if (row.reason === VOID) {
     // who waited in the lobby to its end has the match (stayed; a room from before says only who ever came in)
     const [sa, sb] = both.map((side) => side.some((x) => (x.stayed ?? x.joined) === true));
-    if (sa === sb) return { state: 'void', why: 'broken' };
+    if (sa === sb) return { state: 'void', why: row.empty === true ? 'empty' : 'broken' };
     return { state: 'done', win: sa ? 0 : 1, ra: 0, rb: 0, oa: 0, ob: 0, why: 'late' };
   }
   const [oa, ob] = both.map((side) => count(side.reduce((n, x) => n + count(x.kills), 0)));
@@ -388,6 +388,12 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
   const held = games.filter((g) => g.state === 'call' && now - g.at > MINUTE && (shut || g.busy));
   if (held.length) return { do: 'wait', games: held };
 
+  // two who never came into their room, three times, while another room of the cup worked: nobody has their match, and the cup goes on
+  const empty = new Map();
+  for (const g of games) if (g.state === 'void' && g.why === 'empty') empty.set(pairOf(g.a, g.b), [...(empty.get(pairOf(g.a, g.b)) ?? []), g]);
+  const given = [...empty.values()].filter((l) => l.length > CUP.AGAIN && worked(games, l[0].at)).map((l) => l.at(-1).gid);
+  if (given.length) return { do: 'give', games: given };
+
   if (c.kind === KNOCKOUT) {
     const tree = treeOf(units, games);
     const nodes = [...tree.rounds.flat(), ...(tree.third ? [tree.third] : [])];
@@ -395,7 +401,11 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
     for (const n of nodes) {
       if (!n.a || !n.b || n.win !== undefined || (n.game && live(n.game))) continue;
       const again = n.game ? n.game.again + 1 : 0;
-      if (again > CUP.AGAIN) return { do: 'off', why: 'broken' };
+      if (again > CUP.AGAIN) {
+        // (three empty rooms: whether ours work, the matches that go on will show)
+        if (empty.get(pairOf(n.a, n.b))?.length > CUP.AGAIN && games.some(live)) continue;
+        return { do: 'off', why: 'broken' };
+      }
       call.push({ round: n.round, spot: n.spot, again, a: n.a, b: n.b });
     }
     if (call.length) return { do: 'call', games: call };
@@ -411,9 +421,12 @@ export function nextStep(s, now, { shut = false, draw = drawNumber, tell = false
   if (games.some(live) || (now < c.ends && pairLeft(units, games))) return null;
   const played = games.filter((g) => g.state === 'done' && g.win !== -1).length;
   if (!played) return { do: 'off', why: 'nobody' };
-  if (games.filter((g) => g.state === 'void').length > played) return { do: 'off', why: 'broken' };
+  if (games.filter((g) => g.state === 'void' && !(g.why === 'empty' && worked(games, g.at))).length > played) return { do: 'off', why: 'broken' };
   return { do: 'finish', ranks: ranksOf(c, units, games) };
 }
+
+/** Whether somebody sat in a room of this cup to its end after `t` (a match was played, or he waited in the lobby alone). */
+const worked = (games, t) => games.some((g) => g.state === 'done' && g.bound > 0 && (g.why === 'played' || g.why === 'late') && g.ended > t);
 
 /** The places of a cup whose matches are over: [{pid, place, pids: a team's players}], place 0 = taken out. */
 const ranksOf = (c, units, games) =>
@@ -606,6 +619,11 @@ export function stepStatements(db, s, step, op, now, cfg = null) {
         gateOf(db, c, op, ''),
         ...step.games.map((g) => st(`UPDATE cup_games SET state = ?5, win = ?6, ra = ?7, rb = ?8, oa = ?9, ob = ?10, why = ?11, ended = ?3
           WHERE cid = ?1 AND gid = ?4 AND state IN ('call', 'play') AND ${GATE}`, g.gid, g.state, g.win ?? null, g.ra ?? 0, g.rb ?? 0, g.oa ?? 0, g.ob ?? 0, g.why)),
+      ];
+    case 'give':
+      return [
+        gateOf(db, c, op, ''),
+        ...step.games.map((gid) => st(`UPDATE cup_games SET state = 'done', win = -1, why = 'nobody' WHERE cid = ?1 AND gid = ?4 AND state = 'void' AND why = 'empty' AND ${GATE}`, gid)),
       ];
     case 'call':
       return [

@@ -2641,7 +2641,7 @@
   const CUP_WHY = { few: 'too few players', nobody: 'nobody played', broken: 'our own fault: matches could not be played', admin: 'by an admin' };
   const CUP_ST = { in: 'in', wait: 'waiting list', left: 'left', out: 'taken out' };
   const CUP_LEFT = { self: 'left by himself', late: 'did not check in', full: 'no place became free', admin: 'taken out by an admin', ban: 'banned', team: 'the team has not its four' };
-  const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault' };
+  const CUP_END = { played: '', late: 'the other one came too late', nobody: 'nobody came', out: 'the other one was taken out', broken: 'our own fault', empty: 'nobody came into the room' };
   const CUP_AWARD = [['', 'FOR HONOUR', 'The first place of the cup, nothing more']];   // (src/cups.js AWARDS: only what the game can show)
   const CUP_ENTRY = [['0', 'FREE'], ['10', '10'], ['20', '20'], ['50', '50']];
   // A cup of teams (team 4): its places, its least and its players are teams.

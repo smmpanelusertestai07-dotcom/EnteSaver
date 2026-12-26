@@ -1628,6 +1628,8 @@ export class MatchRoom {
       room: this.id, mode: this.match.mode, winner: r.winner, reason: r.reason, endTick: r.tick,
       lateTicks: this.lateTicks,
       ...(this.match.teams === 2 ? { scores: [...this.match.scores] } : {}),   // the rounds each side won (two sides only)
+      // (the lobby ran to its end in one go and nobody ever came in)
+      ...(r.reason === RESULT_REASON.VOID && !this.restarts && this.slots.every((p) => !p.joined) ? { empty: true } : {}),
       players: r.players.map((x) => {
         const p = this.players[x.slot];
         // (stayed: of a match that was VOID only)
