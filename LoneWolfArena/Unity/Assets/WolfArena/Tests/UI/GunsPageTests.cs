@@ -18,8 +18,8 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 namespace WolfArena.UI.Tests
 {
     /// <summary>
-    /// The page GUNS as a player uses it: its door in the lobby's bottom bar, the classes and their guns, a gun's name, magazine,
-    /// bars and facts, the finger on the gun, TRY IT (the training with that gun, and back to the same gun, once), and that it
+    /// The page GUNS as a player uses it: its door in the lobby's bottom bar, the classes and their guns, a gun's name and
+    /// nothing to study beside it, the finger on the gun, TRY IT (the training with that gun, and back to the same gun, once), and that it
     /// closes like every page. How the gun looks is the app's to show (GunsSceneTests).
     /// </summary>
     public class GunsPageTests
@@ -122,7 +122,7 @@ namespace WolfArena.UI.Tests
         }
 
         [Test]
-        public void EveryClassShowsItsGunsAndEveryGunItsOwnNumbers()
+        public void EveryClassShowsItsGunsAndEveryGunItsName()
         {
             GunsPage page = OpenByTheDoor(Make());
             var seen = new List<string>();
@@ -138,16 +138,33 @@ namespace WolfArena.UI.Tests
                 foreach (string id in cards)
                 {
                     page.Q<UiButton>("GunCard_" + id).EmitPressed();
-                    WeaponDef d = Weapons.DEFS[id];
                     Assert.That(page.Gun, Is.EqualTo(id));
                     Assert.That(page.View.Gun, Is.EqualTo(id), "the big one is the same");
-                    Assert.That(Text(page, "GunName"), Is.EqualTo(d.Name));
-                    Assert.That(Text(page, "GunAdvice"), Is.EqualTo(GunWords.Advice(id)));
-                    Assert.That(Text(page, "GunMagazine"), Is.EqualTo(UiKit.IntText(d.Mag)));
+                    Assert.That(Text(page, "GunName"), Is.EqualTo(Weapons.DEFS[id].Name));
                 }
                 seen.AddRange(cards);
             }
             Assert.That(seen, Is.EquivalentTo(Guns), "every gun of the game, the one on the hip too");
+        }
+
+        /// The owner's word: no tables, bars and lines of a gun. The page's words are its title, the classes, the guns' names, the two
+        /// buttons and MY GUN; no number stands on it but in a gun's name.
+        [Test]
+        public void ThePageSaysAGunsNameAndNothingToStudy()
+        {
+            Lobby view = Make();
+            GunsPage page = OpenByTheDoor(view);
+            foreach (string id in Guns)
+            {
+                page.Show(id);
+                var said = page.Query<Label>().ToList().Select(l => l.text).Where(t => !string.IsNullOrEmpty(t)).ToList();
+                said.AddRange(page.Query<UiButton>().ToList().Select(b => b.text).Where(t => !string.IsNullOrEmpty(t)));
+                var may = new List<string> { GunsPage.TITLE, GunsPage.TRY, GunsPage.MAKE_MINE, Weapons.DEFS[id].Name };
+                may.AddRange(GunWords.CLASSES.Select(c => c.word));
+                Assert.That(said.Except(may), Is.Empty, id);
+                Assert.That(page.Query<Canvas2D>().ToList().Where(c => c.name.StartsWith("Gun", StringComparison.Ordinal) && !c.name.StartsWith("GunCard_", StringComparison.Ordinal)).Select(c => c.name),
+                    Is.EqualTo(new[] { "GunMine" }), id + ": nothing else is drawn on the page");
+            }
         }
 
         [Test]

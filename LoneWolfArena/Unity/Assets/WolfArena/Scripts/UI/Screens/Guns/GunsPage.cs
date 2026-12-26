@@ -1,5 +1,6 @@
-// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, with what it does in a fight;
-// MAKE IT MY GUN: the gun pick opens on it from then on; and TRY IT: the training with that gun in hand, and back to it.
+// Guns lane: the page GUNS of the lobby: every gun of the game, one at a time, big and turning, and its name: nothing to study
+// (the owner's word). MAKE IT MY GUN: the gun pick opens on it from then on; TRY IT: the training with that gun in hand, which
+// shows what no table does, and back to it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,11 +14,11 @@ namespace WolfArena.UI
 {
     /// <summary>
     /// GUNS, a page over the lobby (LobbyDialogs.Host: the X, Android back and a window that opens close it like every page). The
-    /// numbers are the fight's own (GunFacts), the names the table's; nothing is locked and nothing is for sale here.
+    /// names are the table's; nothing is locked and nothing is for sale here.
     /// </summary>
     public sealed class GunsPage : VisualElement
     {
-        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", MAKE_MINE = "MAKE IT MY GUN", MINE = "MY GUN", ROUNDS = "ROUNDS", ICON = "v_guns";
+        public const string NODE = "GunsPage", TITLE = "GUNS", TRY = "TRY IT", MAKE_MINE = "MAKE IT MY GUN", MINE = "MY GUN", ICON = "v_guns";
 
         /// <summary>The card of a gun that was just made one's own grows by so much and goes back, each way so long (s).</summary>
         public const float POP = 0.08f;
@@ -26,13 +27,13 @@ namespace WolfArena.UI
         readonly Lobby lobby;
         readonly VisualElement inner;
         readonly GunWindow window;
-        readonly Label gunName, advice, magazine, rounds;
-        readonly Canvas2D bars, facts, mine;
+        readonly Label gunName;
+        readonly Canvas2D mine;
         readonly UiButton tryIt, makeMine;
         readonly List<UiButton> tabs = new List<UiButton>();
         readonly List<UiButton> cards = new List<UiButton>();
         List<string> guns = new List<string>();
-        int columns = 2, group = -1;
+        int group = -1;
         UiButton popping;
         double popped;
 
@@ -104,19 +105,20 @@ namespace WolfArena.UI
             }
             window = new GunWindow(View);
             inner.Add(window);
-            gunName = Word("GunName", 42, UiKit.TEXT, "heavy", TextAnchor.MiddleLeft);
-            advice = Word("GunAdvice", 21, UiKit.AMBER, "bold", TextAnchor.MiddleLeft);
-            magazine = Word("GunMagazine", 38, UiKit.TEXT, "heavy", TextAnchor.MiddleRight);
-            rounds = Word("GunRounds", 16, UiKit.TEXT_DIM, "bold", TextAnchor.MiddleRight);
-            rounds.text = ROUNDS;
-            bars = Drawing("GunBars", ci => GunBars.Draw(ci, new Rect(Vector2.zero, bars.Size), GunFacts.For(Gun), columns, GunsLayout.BAR_ROW, 18));
-            facts = Drawing("GunFacts", ci => GunFactsDraw.Draw(ci, new Rect(Vector2.zero, facts.Size), GunFacts.For(Gun)));
-            makeMine = UiKit.HeroButton(MAKE_MINE, 26, new Vector2(GunsLayout.MINE_LEAST, GunsLayout.TRY_H), "light");
+            gunName = UiKit.Label("", 58, UiKit.TEXT, "heavy");
+            gunName.name = "GunName";
+            gunName.pickingMode = PickingMode.Ignore;
+            gunName.style.unityTextAlign = TextAnchor.MiddleLeft;
+            gunName.style.position = Position.Absolute;
+            inner.Add(gunName);
+            makeMine = UiKit.HeroButton(MAKE_MINE, 32, new Vector2(GunsLayout.MINE_W, GunsLayout.BUTTON_H), "light");
             makeMine.name = "GunMakeMine";
             makeMine.Pressed += MakeMine;
             inner.Add(makeMine);
-            mine = Drawing("GunMine", DrawMine);
-            tryIt = UiKit.HeroButton(TRY, 30, new Vector2(GunsLayout.TRY_LEAST, GunsLayout.TRY_H));
+            mine = new Canvas2D { name = "GunMine" };
+            mine.Draw += DrawMine;
+            inner.Add(mine);
+            tryIt = UiKit.HeroButton(TRY, 38, new Vector2(GunsLayout.TRY_W, GunsLayout.BUTTON_H));
             tryIt.name = "GunTry";
             tryIt.Pressed += TryIt;
             inner.Add(tryIt);
@@ -161,14 +163,9 @@ namespace WolfArena.UI
             if (string.Equals(id, Gun, StringComparison.Ordinal))
                 return;
             Gun = id;
-            WeaponDef gunDef = Weapons.DefOrDefault(id);
-            gunName.text = gunDef.Name;
-            advice.text = GunWords.Advice(id);
-            magazine.text = UiKit.IntText(gunDef.Mag);
+            gunName.text = Weapons.DefOrDefault(id).Name;
             foreach (UiButton card in cards)
                 lobby.RedrawOf(card);
-            bars.QueueRedraw();
-            facts.QueueRedraw();
             ShowMine();
             View.Show(id);
         }
@@ -271,8 +268,8 @@ namespace WolfArena.UI
             var r = new Rect(Vector2.zero, ci.Size);
             HudDraw.CutPlate(ci, r, 12.0, UiColor.WithAlpha(UiKit.TAB_DARK, 0.72f));
             HudDraw.CutEdge(ci, new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), 12.0, UiColor.WithAlpha(UiKit.ACCENT_TOP, 0.55f), 2.0);
-            LobbyPlate.DrawTick(ci, r.center + new Vector2(-48f, 0f), 24f, UiKit.ACCENT_TOP, tick);
-            HudDraw.Text(ci, MINE, r.center + new Vector2(16f, 0f), 26, UiKit.TEXT, 1, 0, "heavy");
+            LobbyPlate.DrawTick(ci, r.center + new Vector2(-62f, 0f), 30f, UiKit.ACCENT_TOP, tick);
+            HudDraw.Text(ci, MINE, r.center + new Vector2(20f, 0f), 32, UiKit.TEXT, 1, 0, "heavy");
         }
 
         static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
@@ -293,25 +290,6 @@ namespace WolfArena.UI
             ci.DrawTextureRect(t, new Rect(r.center - size * 0.5f, size), new Color(1f, 1f, 1f, alpha));
         }
 
-        Label Word(string node, int size, Color color, string kind, TextAnchor at)
-        {
-            Label l = UiKit.Label("", size, color, kind);
-            l.name = node;
-            l.pickingMode = PickingMode.Ignore;
-            l.style.unityTextAlign = at;
-            l.style.position = Position.Absolute;
-            inner.Add(l);
-            return l;
-        }
-
-        Canvas2D Drawing(string node, Action<ICanvas2D> draw)
-        {
-            var c = new Canvas2D { name = node };
-            c.Draw += draw;
-            inner.Add(c);
-            return c;
-        }
-
         static void Put(VisualElement e, Rect r)
         {
             Lobby.Place(e, r.x, r.y, r.width, r.height);
@@ -324,15 +302,8 @@ namespace WolfArena.UI
             if (!(size.x > 0f && size.y > 0f))
                 return;
             GunsLayout at = GunsLayout.For(size.x, size.y);
-            columns = at.Columns;
             Put(gunName, at.Name);
-            Put(advice, at.Advice);
-            advice.style.fontSize = columns > 1 ? 21 : 20;
             Put(window, at.Window);
-            Put(magazine, new Rect(at.Window.xMax - 200f, at.Name.y, 122f, 46f));
-            Put(rounds, new Rect(at.Window.xMax - 74f, at.Name.y + 13f, 64f, 26f));
-            Put(bars, at.Bars);
-            Put(facts, at.Facts);
             Put(makeMine, at.Mine);
             Put(mine, at.Mine);
             Put(tryIt, at.Try);

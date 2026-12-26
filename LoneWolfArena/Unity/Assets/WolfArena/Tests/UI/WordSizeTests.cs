@@ -22,8 +22,8 @@ namespace WolfArena.UI.Tests
         static readonly Dictionary<string, int> Smaller = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["CoinsAccount.cs"] = 4, ["CoinsBuy.cs"] = 1, ["CoinsDraw.cs"] = 1, ["CoinsPage.cs"] = 9, ["CoinsPopups.cs"] = 2,
-            ["CoinsTx.cs"] = 3, ["CoinsWithdraw.cs"] = 2, ["CupsDraw.cs"] = 15, ["CupsPage.cs"] = 1, ["GunBars.cs"] = 1,
-            ["GunsPage.cs"] = 1, ["HowToPlay.cs"] = 3, ["HudEditor.cs"] = 1, ["Loading.cs"] = 3, ["Lobby.Chat.cs"] = 1, ["Lobby.cs"] = 1,
+            ["CoinsTx.cs"] = 3, ["CoinsWithdraw.cs"] = 2, ["CupsDraw.cs"] = 15, ["CupsPage.cs"] = 1,
+            ["HowToPlay.cs"] = 3, ["HudEditor.cs"] = 1, ["Loading.cs"] = 3, ["Lobby.Chat.cs"] = 1, ["Lobby.cs"] = 1,
             ["LobbyDialogs.cs"] = 3, ["LobbyLan.cs"] = 1, ["LobbyPlate.cs"] = 1, ["LobbyWallets.cs"] = 1, ["Login.Profile.cs"] = 2,
             ["Login.cs"] = 1, ["ModeHelp.cs"] = 15, ["ModePage.cs"] = 1, ["PrizeBanner.cs"] = 1, ["RoomsScreen.PaidCards.cs"] = 7,
             ["SearchTab.cs"] = 2, ["SettingsAccount.cs"] = 1, ["SocialChat.cs"] = 1, ["Wardrobe.cs"] = 1, ["WardrobeEmotes.cs"] = 1,
