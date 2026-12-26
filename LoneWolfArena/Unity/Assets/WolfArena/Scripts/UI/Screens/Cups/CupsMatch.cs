@@ -45,7 +45,7 @@ namespace WolfArena.UI
         /// over, which the page itself shows).
         public static Action<string, string> CupEnded;
 
-        public const string CUP_GROUP = "LEAVE YOUR GROUP OR ROOM FIRST: THE CUP BRINGS ITS OWN PLAYERS.";
+        public const string CUP_GROUP = "LEAVE YOUR TEAM OR ROOM FIRST: THE CUP BRINGS ITS OWN PLAYERS.";
 
         /// The ticket of a cup's match (CupsPage's PLAY): "" when it goes, else why not. The searches stop (NewRoomTicket), a team
         /// or a room is left first by the player himself.
