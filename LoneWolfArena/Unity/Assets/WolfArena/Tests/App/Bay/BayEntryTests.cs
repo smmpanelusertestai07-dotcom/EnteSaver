@@ -216,6 +216,7 @@ namespace WolfArena.App.Tests
             Assert.AreEqual(new Vector2(60f - feet.x, 40f - feet.z).magnitude, match.MarkMetres, 1.5f);
 
             entry.Map.Show(true);
+            yield return null;                                   // (nobody taps on a page before it is seen)
             entry.Map.Tap(map.center + new Vector2(60f, -40f) * k);
             Assert.IsFalse(match.Mark.HasValue, "a tap on the mark leaves it");
             entry.Map.Tap(map.center + new Vector2(feet.x + 1f, -feet.z) * k);

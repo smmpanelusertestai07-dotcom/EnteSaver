@@ -65,8 +65,9 @@ namespace WolfArena.Core.Rules.Motion
 
         static int Clamp(float v, int n) => v <= 0f ? 0 : v >= n - 1 ? n - 1 : (int)v;
 
-        /// <summary>The slots whose cells the space min .. max touches, each once, the lowest first.</summary>
-        public int Near(V3 min, V3 max, int[] into)
+        /// <summary>The slots whose cells the space min .. max touches, each once, the lowest first (`inOrder` off: as they come, for who
+        /// only asks whether anything is there).</summary>
+        public int Near(V3 min, V3 max, int[] into, bool inOrder = true)
         {
             Range(min, max, out int a, out int b, out int c, out int d);
             asked++;
@@ -79,8 +80,22 @@ namespace WolfArena.Core.Rules.Motion
                             seen[items[k]] = asked;
                             into[n++] = items[k];
                         }
-            Array.Sort(into, 0, n);
+            if (inOrder)
+                Sort(into, n);
             return n;
+        }
+
+        // Array.Sort leaves a small piece of garbage each time in the app, and every body asks several times a tick
+        static void Sort(int[] a, int n)
+        {
+            for (int gap = n / 2; gap > 0; gap /= 2)
+                for (int i = gap; i < n; i++)
+                {
+                    int v = a[i], k = i;
+                    for (; k >= gap && a[k - gap] > v; k -= gap)
+                        a[k] = a[k - gap];
+                    a[k] = v;
+                }
         }
     }
 }
