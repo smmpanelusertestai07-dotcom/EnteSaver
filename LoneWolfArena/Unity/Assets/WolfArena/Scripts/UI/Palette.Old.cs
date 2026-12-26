@@ -28,7 +28,7 @@ namespace WolfArena.UI
         public static Color TabDark => UiColor.WithAlpha(Glass, 0.76f);
         public static Color ChatBg => UiColor.WithAlpha(Glass, 0.88f);
         public static Color Bubble => SlateLo;
-        public static Color Light => Line;
+        public static Color Light => Slate;
         public static Color Off => UiColor.WithAlpha(SlateLo, 0.92f);
         public static Color WaitTop => SlateLo;
         public static Color Wait => SlateLo;
@@ -49,7 +49,7 @@ namespace WolfArena.UI
         public static Color AMBER => Palette.Dim;
         public static Color BLUE => Palette.Ours;
         public static Color ORANGE => Palette.Theirs;
-        public static Color LIGHT => Palette.Line;
+        public static Color LIGHT => Palette.Slate;
         public static Color BUBBLE => Palette.SlateLo;
         public static Color DANGER => Palette.Hit;
         public static Color DANGER_FILL => Palette.DangerLo;

@@ -64,7 +64,7 @@ namespace WolfArena.UI
                 b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
                 b.AddThemeColorOverride("font_color", TEXT);
                 b.AddThemeColorOverride("font_hover_color", TEXT);
-                b.AddThemeColorOverride("font_pressed_color", INK);
+                b.AddThemeColorOverride("font_pressed_color", TEXT);
                 b.AddThemeColorOverride("font_hover_pressed_color", Palette.White);
                 int idx = i;
                 b.Pressed += () =>
@@ -164,7 +164,7 @@ namespace WolfArena.UI
             b.AddThemeFontOverride("bold");
             b.AddThemeFontSizeOverride(26);
             b.AddThemeStyleboxOverride("normal", Box(LIGHT, 2, 0, Color.clear, 0f));
-            b.AddThemeStyleboxOverride("hover", Box(new Color(1f, 1f, 1f), 2, 0, Color.clear, 0f));
+            b.AddThemeStyleboxOverride("hover", Box(LIGHT, 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("pressed", Box(ACCENT, 2, 0, Color.clear, 0f));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
             b.AddThemeColorOverride("font_color", Palette.White);
